@@ -613,7 +613,7 @@ function supPeligrosa() {
     const zonas = [...new Set(lista.map(x => x.t.zona || 'Sin zona'))];
     panelMain(`
       <div class="panel-cab"><div><h1>Poda peligrosa${n ? ' · ' + n + ' vano' + (n === 1 ? '' : 's') : ''}</h1>
-        <p class="gris">Vanos en poda cerca, muy cerca y en altura de todas las zonas, según la app de poda. Tocá un tramo para verlo en la app de poda.</p></div></div>
+        <p class="gris">Vanos en poda cerca, muy cerca y en altura de todas las zonas, según la app de poda.${puede('appPoda') ? ' Tocá un tramo para verlo en la app de poda.' : ''}</p></div></div>
       ${n ? `<div class="pel-resumen">${porEstado.map(e => `<span class="pel-chip" style="--c:${e.color}"><b>${e.n}</b> ${esc(e.corto)}</span>`).join('')}</div>`
         : '<div class="vacio"><strong>No hay poda peligrosa</strong><span>Ningún vano de poda está en cerca, muy cerca o en altura.</span></div>'}
       ${zonas.map(z => {
@@ -623,14 +623,16 @@ function supPeligrosa() {
           <h2>${esc(z)} · ${deZona.reduce((a, x) => a + x.vanos.length, 0)} vano${deZona.reduce((a, x) => a + x.vanos.length, 0) === 1 ? '' : 's'}</h2>
           <div class="pel-grilla">
           ${deZona.map(({ t, vanos }) => `
-            <a class="tarjeta pel-tramo" href="${URL_APP_PODA}#/t/${encodeURIComponent(t.id)}/peligrosa" target="_blank" rel="noopener">
-              <div class="fila-esp"><strong>Tramo ${esc(t.tramoTxt || t.tramo)}</strong><span class="chico gris">${vanos.length} vano${vanos.length === 1 ? '' : 's'} ↗</span></div>
+            ${puede('appPoda')
+              ? `<a class="tarjeta pel-tramo" href="${URL_APP_PODA}#/t/${encodeURIComponent(t.id)}/peligrosa" target="_blank" rel="noopener">`
+              : '<div class="tarjeta pel-tramo pel-sin-link">'}
+              <div class="fila-esp"><strong>Tramo ${esc(t.tramoTxt || t.tramo)}</strong><span class="chico gris">${vanos.length} vano${vanos.length === 1 ? '' : 's'}${puede('appPoda') ? ' ↗' : ''}</span></div>
               <span class="chico">${esc(t.linea)}</span>
               <span class="pel-vanos">${vanos.map(v => {
                 const e = PODA_PELIGROSA.find(x => x.id === v.estado);
                 return `<span class="pel-chip" style="--c:${e.color}"><b>${esc(v.v)}</b> ${esc(e.corto)}${v.fecha ? ' · ' + fechaAR(v.fecha).slice(0, 5) : ''}${v.empresa ? ' · ' + esc(v.empresa) : ''}</span>`;
               }).join('')}</span>
-            </a>`).join('')}
+            ${puede('appPoda') ? '</a>' : '</div>'}`).join('')}
           </div>
         </section>`;
       }).join('')}`);

@@ -298,3 +298,4 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--verde); }
 .av-col-barra .chico { display: block; margin-top: 4px; }
 .av-pct { font-weight: 700; font-variant-numeric: tabular-nums; }
 .av-completa { color: #1D4ED8; }
+.pel-sin-link:hover { border-color: #F3B4AE; }
