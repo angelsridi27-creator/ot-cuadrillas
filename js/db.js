@@ -65,9 +65,18 @@ export function escucharConfig(cb) {
       codigosOT: d.codigosOT || {},
       // tachado en las OT de la poda certificada por inspectores (si no está cargado: activo)
       tachadoPodaPrivada: d.tachadoPodaPrivada !== false,
-      tachadoPodaPrivadaCambio: d.tachadoPodaPrivadaCambio || null
+      tachadoPodaPrivadaCambio: d.tachadoPodaPrivadaCambio || null,
+      // links a planillas que el supervisor guarda en el menú (Planillas)
+      planillas: Array.isArray(d.planillas) ? d.planillas.filter(p => p && p.url) : []
     });
-  }, err => { console.warn(err); cb({ colores: COLORES_DEFECTO, ultimaSecuencia: 0, codigosLinea: {}, codigosOT: {}, tachadoPodaPrivada: true }); });
+  }, err => { console.warn(err); cb({ colores: COLORES_DEFECTO, ultimaSecuencia: 0, codigosLinea: {}, codigosOT: {}, tachadoPodaPrivada: true, planillas: [] }); });
+}
+
+/** Links a planillas del menú del panel (lista completa, en orden). */
+export function guardarPlanillas(lista) {
+  return setDoc(doc(db, 'config', 'general'), {
+    planillas: lista.map(p => ({ nombre: String(p.nombre || '').trim(), url: String(p.url || '').trim() }))
+  }, { merge: true });
 }
 
 /** Interruptor del supervisor: tachar o no en las OT la poda que certifican los inspectores. */

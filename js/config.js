@@ -32,4 +32,4 @@ export const URL_ADMIN_USUARIOS = 'https://script.google.com/macros/s/AKfycbz0IM
 export const TITULO_APP = 'Mantenimiento General Franja de Servidumbre';
 export const FIRMA = 'Desarrollado por Angel Sridi';
 
-export const VERSION_APP = '1.9.0';
+export const VERSION_APP = '1.10.0';

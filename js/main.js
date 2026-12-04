@@ -465,9 +465,14 @@ function vistaSupervisor(seccion) {
     { id: 'cuadrillas', titulo: 'Cuadrillas', items: [['ots', 'OT emitidas'], ['emitir', 'Emitir OT'],
       ...(S.config.tachadoPodaPrivada ? [['privada', `Poda privada${S.nRevisar ? ' · ' + S.nRevisar : ''}`]] : []),
       ['#/mis', 'Vista cuadrilla']] },
+    { id: 'planillas', titulo: 'Planillas', items: [
+      ...(S.config.planillas || []).map(p => [p.url, `${esc(p.nombre || 'Planilla')} ↗`]),
+      ['planillas', S.config.planillas && S.config.planillas.length ? 'Administrar planillas' : '+ Agregar planillas']] },
     { id: 'config', titulo: 'Configuración', items: [['usuarios', 'Usuarios'], ['colores', 'Colores'], ['opciones', 'Opciones']] }
   ];
-  const enlace = ([k, t]) => k.startsWith('#')
+  const enlace = ([k, t]) => /^https?:/i.test(k)
+    ? `<a href="${esc(k)}" target="_blank" rel="noopener">${t}</a>`
+    : k.startsWith('#')
     ? `<a href="${k}">${t}</a>`
     : `<a href="#/sup/${k}" ${k === seccion ? 'aria-current="page"' : ''}>${t}</a>`;
   const abierto = g => g.items.some(([k]) => k === seccion); // se abre solo el grupo de la sección actual
@@ -493,6 +498,7 @@ function vistaSupervisor(seccion) {
   if (seccion === 'privada') return S.config.tachadoPodaPrivada ? supPrivada() : supOpciones();
   if (seccion === 'opciones') return supOpciones();
   if (seccion === 'peligrosa') return supPeligrosa();
+  if (seccion === 'planillas') return supPlanillas();
   return supOts();
 }
 
@@ -722,6 +728,39 @@ function hojaClave(u) {
   </div>`;
 }
 
+// Links a planillas: se ven en el menú "Planillas" del panel
+function supPlanillas() {
+  const lista = S.config.planillas || [];
+  const ed = S.planillaEdit; // índice que se está editando (o null)
+  const actual = ed != null ? lista[ed] : null;
+  panelMain(`
+    <div class="panel-cab"><div><h1>Planillas</h1>
+      <p class="gris">Links que aparecen en el menú "Planillas" del panel. Se abren en una pestaña nueva. Solo los ve el administrador.</p></div></div>
+    <div class="dos-col">
+      <section class="tarjeta ancha">
+        ${lista.length ? `<div class="lista-planillas">${lista.map((p, i) => `
+          <div class="fila-planilla ${ed === i ? 'editando' : ''}">
+            <div class="fila-planilla-texto"><strong>${esc(p.nombre)}</strong><a class="chico" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.url)}</a></div>
+            <div class="acciones-usr">
+              <button class="btn btn-chico" data-accion="pl-subir" data-i="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Subir">↑</button>
+              <button class="btn btn-chico" data-accion="pl-bajar" data-i="${i}" ${i === lista.length - 1 ? 'disabled' : ''} aria-label="Bajar">↓</button>
+              <button class="btn btn-chico" data-accion="pl-editar" data-i="${i}">Editar</button>
+              <button class="btn btn-chico btn-peligro" data-accion="pl-borrar" data-i="${i}">Borrar</button>
+            </div>
+          </div>`).join('')}</div>`
+        : '<div class="vacio"><strong>Todavía no hay planillas</strong><span>Agregá la primera con el formulario.</span></div>'}
+      </section>
+      <form class="tarjeta lateral" data-form="planilla">
+        <h2>${actual ? 'Editar planilla' : 'Agregar planilla'}</h2>
+        <label>Nombre<input name="nombre" required maxlength="60" placeholder="ej.: OT Cuadrillas" value="${esc(actual ? actual.nombre : '')}"></label>
+        <label>Link<input name="url" required inputmode="url" placeholder="https://docs.google.com/spreadsheets/…" value="${esc(actual ? actual.url : '')}"></label>
+        <button class="btn btn-primario btn-grande" type="submit">${actual ? 'Guardar cambios' : 'Agregar'}</button>
+        ${actual ? '<button class="btn btn-secundario" type="button" data-accion="pl-cancelar">Cancelar</button>' : ''}
+        <p class="nota">Copiá el link desde la barra del navegador con la planilla abierta. Quien la abra necesita tener permiso en Google Drive.</p>
+      </form>
+    </div>`);
+}
+
 function supOpciones() {
   const on = S.config.tachadoPodaPrivada;
   const c = S.config.tachadoPodaPrivadaCambio;
@@ -876,6 +915,21 @@ app.addEventListener('click', async e => {
     supUsuarios();
     return;
   }
+  if (acc && acc.startsWith('pl-')) {
+    const lista = [...(S.config.planillas || [])];
+    const i = Number(el.dataset.i);
+    if (acc === 'pl-editar') { S.planillaEdit = i; supPlanillas(); return; }
+    if (acc === 'pl-cancelar') { S.planillaEdit = null; supPlanillas(); return; }
+    if (acc === 'pl-borrar') {
+      if (!confirm(`¿Borrar "${lista[i].nombre}" del menú Planillas?\n\nLa planilla en sí no se toca.`)) return;
+      lista.splice(i, 1);
+    }
+    if (acc === 'pl-subir' && i > 0) [lista[i - 1], lista[i]] = [lista[i], lista[i - 1]];
+    if (acc === 'pl-bajar' && i < lista.length - 1) [lista[i + 1], lista[i]] = [lista[i], lista[i + 1]];
+    S.planillaEdit = null;
+    try { await db.guardarPlanillas(lista); } catch (err) { toast(err.message, 'error'); }
+    return;
+  }
   if (acc === 'activo') {
     try { await db.actualizarUsuario(el.dataset.uid, { activo: el.dataset.valor === '1' }); supUsuarios(); }
     catch (err) { toast(err.message, 'error'); }
@@ -984,6 +1038,21 @@ app.addEventListener('submit', async e => {
     return;
   }
 
+  if (f.dataset.form === 'planilla') {
+    const nombre = String(d.nombre || '').trim();
+    let url = String(d.url || '').trim();
+    if (!nombre) return toast('Poné un nombre para la planilla.', 'error');
+    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+    try { new URL(url); } catch (_) { return toast('El link no es válido.', 'error'); }
+    const lista = [...(S.config.planillas || [])];
+    if (S.planillaEdit != null && lista[S.planillaEdit]) lista[S.planillaEdit] = { nombre, url };
+    else lista.push({ nombre, url });
+    ocupado(true);
+    try { await db.guardarPlanillas(lista); S.planillaEdit = null; toast('Planilla guardada', 'ok'); }
+    catch (err) { toast(err.message, 'error'); ocupado(false); }
+    return;
+  }
+
   if (f.dataset.form === 'usr-clave') {
     const u = (S.usuarios || []).find(x => x.id === S.usrClave);
     if (!u) return;
@@ -1055,6 +1124,7 @@ db.alCambiarSesion(async user => {
   configSub = db.escucharConfig(cfg => {
     const cambioColores = JSON.stringify(cfg.colores) !== JSON.stringify(S.config.colores);
     const cambioTachado = cfg.tachadoPodaPrivada !== S.config.tachadoPodaPrivada;
+    const cambioPlanillas = JSON.stringify(cfg.planillas) !== JSON.stringify(S.config.planillas);
     S.config = cfg;
     activarPrivados(cfg.tachadoPodaPrivada);
     const r = ruta();
@@ -1071,7 +1141,7 @@ db.alCambiarSesion(async user => {
       }
     }
     if ((cambioColores || cambioTachado) && S.ot && r.a === 'ot' && r.b === S.ot.id && r.c !== 'cierre') conservarScroll(pintarOt);
-    if (cambioTachado && r.a === 'sup') enrutar();
+    if ((cambioTachado || cambioPlanillas) && r.a === 'sup') enrutar();
   });
   enrutar();
   // Precarga el generador de PDF para que funcione después sin señal
