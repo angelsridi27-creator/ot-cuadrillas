@@ -28,4 +28,8 @@ export const URL_TABLERO_LICENCIAS = 'https://script.google.com/macros/s/AKfycbx
 // Es la misma dirección que usa la app de poda para las fotos.
 export const URL_ADMIN_USUARIOS = 'https://script.google.com/macros/s/AKfycbz0IMl0nAI7lY8rtjzImtL0_URi38BNl3EETrYz1XiPKWCrdMZiMpM_PG4kfoh53UQ4CQ/exec';
 
-export const VERSION_APP = '1.8.0';
+// Nombre de la app y firma
+export const TITULO_APP = 'Mantenimiento General Franja de Servidumbre';
+export const FIRMA = 'Desarrollado por Angel Sridi';
+
+export const VERSION_APP = '1.9.0';

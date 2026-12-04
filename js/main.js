@@ -7,7 +7,7 @@ import {
   textoPiquete, excluidoDeOT, codigoDeLinea, textoRelevamiento, resumenPrivados, fechaRelevISO,
   PODA_PELIGROSA, podaPeligrosaDe
 } from './logica.js';
-import { VERSION_APP, NRO_OT_PDF, URL_APP_PODA, URL_TABLERO_LICENCIAS, CORREO_ADMIN } from './config.js';
+import { VERSION_APP, NRO_OT_PDF, URL_APP_PODA, URL_TABLERO_LICENCIAS, CORREO_ADMIN, TITULO_APP, FIRMA } from './config.js';
 
 // ---------------- Estado y utilidades ----------------
 
@@ -132,7 +132,7 @@ function vistaCargando(msg = 'Cargando…') {
 function vistaLogin(error = '') {
   render(`
   <div class="login">
-    <div class="login-marca"><span class="marca-chica">EPEC · Redes de Alta Tensión</span><h1>Cuadrillas · OT</h1></div>
+    <div class="login-marca"><span class="marca-chica">EPEC · Redes de Alta Tensión</span><h1>${TITULO_APP}</h1><span class="firma">${FIRMA}</span></div>
     <form class="tarjeta login-form" data-form="login" novalidate>
       <label>Usuario<input name="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" required placeholder="ej.: rojo.g"></label>
       <label>Contraseña<input name="clave" type="password" autocomplete="current-password" required></label>
@@ -201,6 +201,7 @@ function vistaMisOts() {
     const abiertas = (ots || []).filter(o => o.estado !== 'cerrada');
     render(`
     <div class="pantalla">
+      <div class="firma-barra">${FIRMA}</div>
       ${encabezado({
         titulo: 'Mis órdenes de trabajo',
         sub: p.cuadrilla ? `${p.cuadrilla} · ${p.nombre || ''}` : (p.nombre || ''),
@@ -473,7 +474,7 @@ function vistaSupervisor(seccion) {
   render(`
   <div class="panel">
     <nav class="panel-nav" aria-label="Secciones">
-      <span class="marca-chica">Cuadrillas · OT</span>
+      <div class="panel-marca"><span class="marca-chica">EPEC · RAT</span><strong>${TITULO_APP}</strong><span class="firma-nav">${FIRMA}</span></div>
       ${grupos.map(g => `
         <details class="menu-grupo" data-grupo="${g.id}" ${abierto(g) ? 'open' : ''}>
           <summary>${g.titulo}</summary>

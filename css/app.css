@@ -254,3 +254,14 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--verde); }
 .fila-inactiva td { color: var(--gris); }
 .velo-fijo { position: fixed; justify-content: center; align-items: center; z-index: 50; }
 .velo-fijo .hoja { border-radius: 16px; width: min(440px, 92vw); }
+
+/* Nombre de la app y firma */
+.login-marca h1 { font-size: 24px; line-height: 1.2; text-wrap: balance; }
+.firma { display: block; margin-top: 6px; font-size: 13px; color: var(--gris); }
+.panel-marca { display: flex; flex-direction: column; gap: 3px; padding: 0 12px 16px; }
+.panel-marca .marca-chica { color: #fff; opacity: .75; padding: 0; }
+.panel-marca strong { font-size: 15px; line-height: 1.25; }
+.firma-nav { font-size: 11.5px; opacity: .75; }
+.firma-barra { background: var(--verde-osc); color: rgba(255,255,255,.82); font-size: 11.5px; letter-spacing: .04em; text-align: center; padding: calc(4px + env(safe-area-inset-top)) 12px 4px; }
+.firma-barra + .barra { padding-top: 10px; }
+@media (max-width: 760px) { .panel-marca { width: 100%; padding-bottom: 6px; } }
