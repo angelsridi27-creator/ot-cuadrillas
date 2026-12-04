@@ -62,9 +62,20 @@ export function escucharConfig(cb) {
       colores: Array.isArray(d.colores) && d.colores.length ? d.colores : COLORES_DEFECTO,
       ultimaSecuencia: d.ultimaSecuencia || 0,
       codigosLinea: d.codigosLinea || {},
-      codigosOT: d.codigosOT || {}
+      codigosOT: d.codigosOT || {},
+      // tachado en las OT de la poda certificada por inspectores (si no está cargado: activo)
+      tachadoPodaPrivada: d.tachadoPodaPrivada !== false,
+      tachadoPodaPrivadaCambio: d.tachadoPodaPrivadaCambio || null
     });
-  }, err => { console.warn(err); cb({ colores: COLORES_DEFECTO, ultimaSecuencia: 0, codigosLinea: {}, codigosOT: {} }); });
+  }, err => { console.warn(err); cb({ colores: COLORES_DEFECTO, ultimaSecuencia: 0, codigosLinea: {}, codigosOT: {}, tachadoPodaPrivada: true }); });
+}
+
+/** Interruptor del supervisor: tachar o no en las OT la poda que certifican los inspectores. */
+export function guardarTachadoPrivado(activo, perfil) {
+  return setDoc(doc(db, 'config', 'general'), {
+    tachadoPodaPrivada: !!activo,
+    tachadoPodaPrivadaCambio: { fecha: new Date().toISOString(), por: perfil.uid || '', porNombre: perfil.nombre || perfil.usuario || '' }
+  }, { merge: true });
 }
 
 export function guardarColores(colores) {

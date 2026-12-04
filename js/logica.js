@@ -196,7 +196,7 @@ const MESES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', '
  * hay más de una empresa o más de un mes de certificación (no debería pasar en una misma OT).
  */
 export function resumenPrivados(ot) {
-  const lista = Object.entries((ot && ot.privados) || {}).map(([, p]) => p).filter(Boolean);
+  const lista = Object.entries((privadosActivos && ot && ot.privados) || {}).map(([, p]) => p).filter(Boolean);
   const empresas = [...new Set(lista.map(p => String(p.empresa || '').trim().toUpperCase()).filter(Boolean))];
   const meses = [...new Set(lista.map(p => String(p.fecha || '').slice(0, 7)).filter(Boolean))].sort();
   const textoMes = ym => { const [y, m] = ym.split('-'); return `${MESES[Number(m) - 1] || ''} ${y}`.trim(); };
@@ -249,7 +249,14 @@ export const MOTIVOS_PROCESO = ['Falta grúa alta', 'Falta material', 'Sin acces
 export const ESTADO_PRIVADO = 'Realizado (privado)';
 
 /** Datos de la poda privada de un trabajo de la OT ({ empresa, fecha, vano, porNombre }), o null. */
+// Interruptor del supervisor: si está apagado, la poda certificada por inspectores no se muestra
+// tachada en las OT (y la sincronización de la planilla la destacha en la base).
+let privadosActivos = true;
+export function activarPrivados(v) { privadosActivos = v !== false; }
+export function privadosEstanActivos() { return privadosActivos; }
+
 export function privadoDe(ot, rid) {
+  if (!privadosActivos) return null;
   return (ot && ot.privados && ot.privados[rid]) || null;
 }
 

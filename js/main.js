@@ -3,7 +3,7 @@ import * as db from './db.js';
 import {
   agruparPorCategoria, jornadasDeOT, jornadaDeFecha, hoyISO, fechaAR, fondoPrioridad,
   avanceOT, categoriaOT, textoInicialOT, compararPiquetes, CATEGORIAS_OT, MAX_JORNADAS,
-  COLORES_DEFECTO, secuenciaDeNro, estadoMarca, MOTIVOS_PROCESO, privadoDe,
+  COLORES_DEFECTO, secuenciaDeNro, estadoMarca, MOTIVOS_PROCESO, privadoDe, activarPrivados,
   textoPiquete, excluidoDeOT, codigoDeLinea, textoRelevamiento, resumenPrivados, fechaRelevISO
 } from './logica.js';
 import { VERSION_APP, NRO_OT_PDF } from './config.js';
@@ -11,7 +11,7 @@ import { VERSION_APP, NRO_OT_PDF } from './config.js';
 // ---------------- Estado y utilidades ----------------
 
 const S = {
-  user: null, perfil: null, config: { colores: COLORES_DEFECTO, ultimaSecuencia: 0, codigosLinea: {} },
+  user: null, perfil: null, config: { colores: COLORES_DEFECTO, ultimaSecuencia: 0, codigosLinea: {}, codigosOT: {}, tachadoPodaPrivada: true },
   subs: [], filtro: 'todos', seleccion: null, ot: null, otMeta: null,
   reclamos: null, lineaElegida: '', usuarios: null, instalar: null
 };
@@ -457,7 +457,9 @@ function pintarCierre() {
 // ---------------- Vistas: supervisor ----------------
 
 function vistaSupervisor(seccion) {
-  const secciones = [['ots', 'OT emitidas'], ['emitir', 'Emitir OT'], ['privada', `Poda privada${S.nRevisar ? ' · ' + S.nRevisar : ''}`], ['usuarios', 'Usuarios'], ['colores', 'Colores']];
+  const secciones = [['ots', 'OT emitidas'], ['emitir', 'Emitir OT'],
+    ...(S.config.tachadoPodaPrivada ? [['privada', `Poda privada${S.nRevisar ? ' · ' + S.nRevisar : ''}`]] : []),
+    ['usuarios', 'Usuarios'], ['colores', 'Colores'], ['opciones', 'Opciones']];
   render(`
   <div class="panel">
     <nav class="panel-nav" aria-label="Secciones">
@@ -471,7 +473,8 @@ function vistaSupervisor(seccion) {
   if (seccion === 'emitir') return supEmitir();
   if (seccion === 'usuarios') return supUsuarios();
   if (seccion === 'colores') return supColores();
-  if (seccion === 'privada') return supPrivada();
+  if (seccion === 'privada') return S.config.tachadoPodaPrivada ? supPrivada() : supOpciones();
+  if (seccion === 'opciones') return supOpciones();
   return supOts();
 }
 
@@ -481,7 +484,7 @@ function supPrivada() {
     S.revisar = lista;
     panelMain(`
       <div class="panel-cab"><div><h1>Poda privada · Para revisar</h1>
-        <p class="gris">Reclamos de poda que pueden corresponder a un vano que ya certificó un inspector. Si es el mismo trabajo, elegí el vano: el reclamo se cierra como "${esc(ESTADO_PRIVADO_UI)}" y se tacha en gris en la OT.</p></div></div>
+        <p class="gris">Reclamos de poda que pueden corresponder a un vano que ya certificó un inspector. Si es el mismo trabajo, elegí el vano: el reclamo se cierra como "${esc(ESTADO_PRIVADO_UI)}" y se tacha en negro en la OT.</p></div></div>
       ${lista.length ? '' : '<div class="vacio"><strong>No hay nada para revisar</strong><span>Los reclamos que coinciden con seguridad con un vano certificado se tachan solos.</span></div>'}
       ${lista.map(r => `
         <section class="tarjeta revisar">
@@ -641,6 +644,24 @@ async function supUsuarios() {
     </div>`);
 }
 
+function supOpciones() {
+  const on = S.config.tachadoPodaPrivada;
+  const c = S.config.tachadoPodaPrivadaCambio;
+  panelMain(`
+    <div class="panel-cab"><h1>Opciones</h1></div>
+    <div class="tarjeta angosta">
+      <div class="fila-esp"><strong>Tachar en las OT la poda que certifican los inspectores</strong>
+        <span class="estado ${on ? 'estado-cert' : ''}">${on ? 'Activado' : 'Desactivado'}</span></div>
+      <p class="gris">${on
+        ? 'Cuando un inspector certifica un vano en la app de poda, el reclamo de poda de ese vano se cierra como "Realizado (privado)" y en la OT de la cuadrilla aparece tachado en negro con la empresa.'
+        : 'La certificación de los inspectores no toca las OT: la cuadrilla ve esos trabajos como pendientes y los marca ella. Los reclamos que estaban tachados vuelven a su estado anterior en la próxima sincronización de la planilla APP_Poda (hasta 15 minutos).'}</p>
+      ${c && c.fecha ? `<p class="chico gris">Último cambio: ${fechaAR(c.fecha.slice(0, 10))}${c.porNombre ? ' · ' + esc(c.porNombre) : ''}</p>` : ''}
+      ${on
+        ? `<button class="btn btn-peligro" data-accion="tachado-off">Desactivar y destachar todo</button>`
+        : `<button class="btn btn-secundario" disabled title="La forma de volver a activarlo se define más adelante">Volver a activar · todavía no disponible</button>`}
+    </div>`);
+}
+
 function supColores() {
   const cs = S.config.colores;
   panelMain(`
@@ -717,6 +738,14 @@ app.addEventListener('click', async e => {
     return;
   }
   if (acc === 'reiniciar') { location.reload(); return; }
+  if (acc === 'tachado-off') {
+    if (!esSup()) return;
+    if (!confirm('¿Desactivar el tachado de la poda que certifican los inspectores?\n\nLos reclamos que ya estaban tachados vuelven a su estado anterior y las cuadrillas los ven como pendientes. La forma de volver a activarlo se define más adelante.')) return;
+    db.guardarTachadoPrivado(false, S.perfil)
+      .then(() => toast('Tachado de poda privada desactivado', 'ok'))
+      .catch(err => toast('No se pudo guardar: ' + err.message, 'error'));
+    return;
+  }
   if (acc === 'salir') { limpiarSubs(); await db.salir(); location.hash = '#/'; return; }
   if (acc === 'instalar' && S.instalar) { S.instalar.prompt(); S.instalar = null; refrescarAvisos(); return; }
   if (acc === 'filtro') { S.filtro = el.dataset.valor; conservarScroll(pintarOt); return; }
@@ -922,7 +951,9 @@ db.alCambiarSesion(async user => {
   }
   configSub = db.escucharConfig(cfg => {
     const cambioColores = JSON.stringify(cfg.colores) !== JSON.stringify(S.config.colores);
+    const cambioTachado = cfg.tachadoPodaPrivada !== S.config.tachadoPodaPrivada;
     S.config = cfg;
+    activarPrivados(cfg.tachadoPodaPrivada);
     const r = ruta();
     // Si la pantalla de emisión se dibujó antes de que llegara la configuración, completa
     // el código de línea y el número sugerido (solo si el supervisor no los tocó)
@@ -936,7 +967,8 @@ db.alCambiarSesion(async user => {
         nro.value = p.nro; S.secuenciaSugerida = p.secuencia;
       }
     }
-    if (cambioColores && S.ot && r.a === 'ot' && r.b === S.ot.id && r.c !== 'cierre') conservarScroll(pintarOt);
+    if ((cambioColores || cambioTachado) && S.ot && r.a === 'ot' && r.b === S.ot.id && r.c !== 'cierre') conservarScroll(pintarOt);
+    if (cambioTachado && r.a === 'sup') enrutar();
   });
   enrutar();
   // Precarga el generador de PDF para que funcione después sin señal
