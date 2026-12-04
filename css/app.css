@@ -247,3 +247,10 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--verde); }
   .menu-grupo { width: 100%; }
   .menu-items { flex-direction: row; flex-wrap: wrap; margin-left: 0; border-left: 0; padding-left: 0; }
 }
+
+/* Usuarios: acciones por fila */
+.acciones-usr { display: flex; flex-wrap: wrap; gap: 6px; }
+.acciones-usr .btn-chico { min-height: 32px; padding: 0 10px; font-size: 13px; }
+.fila-inactiva td { color: var(--gris); }
+.velo-fijo { position: fixed; justify-content: center; align-items: center; z-index: 50; }
+.velo-fijo .hoja { border-radius: 16px; width: min(440px, 92vw); }

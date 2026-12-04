@@ -7,7 +7,7 @@ import {
   textoPiquete, excluidoDeOT, codigoDeLinea, textoRelevamiento, resumenPrivados, fechaRelevISO,
   PODA_PELIGROSA, podaPeligrosaDe
 } from './logica.js';
-import { VERSION_APP, NRO_OT_PDF, URL_APP_PODA, URL_TABLERO_LICENCIAS } from './config.js';
+import { VERSION_APP, NRO_OT_PDF, URL_APP_PODA, URL_TABLERO_LICENCIAS, CORREO_ADMIN } from './config.js';
 
 // ---------------- Estado y utilidades ----------------
 
@@ -676,13 +676,20 @@ async function supUsuarios() {
     <div class="dos-col">
       <section class="tarjeta ancha">
         ${S.usuarios.length ? `<div class="tabla-caja"><table class="tabla">
-          <thead><tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Cuadrilla</th><th>Estado</th></tr></thead>
-          <tbody>${S.usuarios.map(u => `<tr>
-            <td class="negrita">${esc(u.nombre)}</td><td class="mono">${esc(u.usuario)}</td>
+          <thead><tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Cuadrilla</th><th>Acciones</th></tr></thead>
+          <tbody>${S.usuarios.map(u => {
+            const admin = esCuentaAdmin(u), yo = u.id === S.user.uid;
+            return `<tr class="${u.activo === false ? 'fila-inactiva' : ''}">
+            <td class="negrita">${esc(u.nombre)}${u.activo === false ? ' <span class="chico gris">(desactivado)</span>' : ''}</td><td class="mono">${esc(u.usuario)}</td>
             <td>${u.rol === 'supervisor' ? 'Supervisor' : u.rol === 'inspector' ? 'Inspector de poda' : 'Operario'}</td><td>${esc(u.cuadrilla)}</td>
-            <td><button class="btn btn-chico" data-accion="activo" data-uid="${esc(u.id)}" data-valor="${u.activo === false ? '1' : '0'}">${u.activo === false ? 'Reactivar' : 'Desactivar'}</button></td>
-          </tr>`).join('')}</tbody></table></div>` : '<p class="nota">Todavía no hay usuarios. Creá el primero con el formulario.</p>'}
+            <td><div class="acciones-usr">${admin ? '<span class="chico gris">Administrador</span>' : `
+              <button class="btn btn-chico" data-accion="activo" data-uid="${esc(u.id)}" data-valor="${u.activo === false ? '1' : '0'}">${u.activo === false ? 'Reactivar' : 'Desactivar'}</button>
+              <button class="btn btn-chico" data-accion="usr-clave" data-uid="${esc(u.id)}">Contraseña</button>
+              ${yo ? '' : `<button class="btn btn-chico btn-peligro" data-accion="usr-eliminar" data-uid="${esc(u.id)}">Eliminar</button>`}`}
+            </div></td>
+          </tr>`; }).join('')}</tbody></table></div>` : '<p class="nota">Todavía no hay usuarios. Creá el primero con el formulario.</p>'}
       </section>
+      ${S.usrClave ? hojaClave(S.usuarios.find(u => u.id === S.usrClave)) : ''}
       <form class="tarjeta lateral" data-form="usuario">
         <h2>Nuevo usuario</h2>
         <label>Nombre y apellido<input name="nombre" required placeholder="ej.: Gustavo Rojo"></label>
@@ -692,9 +699,26 @@ async function supUsuarios() {
         <label>Cuadrilla<input name="cuadrilla" list="lista-cuadrillas2" placeholder="ej.: RAT TcT/TsT"></label>
         <datalist id="lista-cuadrillas2">${cuadrillas.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
         <button class="btn btn-primario btn-grande" type="submit">Crear usuario</button>
-        <p class="nota">El operario ingresa con el usuario y la contraseña. Anotáselos: la contraseña no se puede volver a ver.</p>
+        <p class="nota">El operario ingresa con el usuario y la contraseña. Anotáselos: la contraseña no se puede volver a ver (si se la olvida, le ponés una nueva con "Contraseña").</p>
       </form>
     </div>`);
+}
+
+const esCuentaAdmin = u => String(u.usuario || '').toLowerCase() === CORREO_ADMIN ||
+  (u.id === S.user.uid && String(S.user.email || '').toLowerCase() === CORREO_ADMIN);
+
+function hojaClave(u) {
+  if (!u) return '';
+  return `
+  <div class="velo velo-fijo" data-accion="usr-clave-cerrar">
+    <form class="hoja" role="dialog" aria-modal="true" aria-label="Cambiar contraseña" data-form="usr-clave" data-accion="nada">
+      <div><span class="etiqueta">Cambiar contraseña</span><strong class="hoja-pq">${esc(u.nombre)}</strong><span class="chico gris mono">${esc(u.usuario)}</span></div>
+      <label>Contraseña nueva (mínimo 6 caracteres)<input name="clave" required minlength="6" autocomplete="new-password" spellcheck="false"></label>
+      <p class="nota">Pasásela a ${esc(u.nombre)}. Si tenía la app abierta en otro equipo, va a tener que ingresar de nuevo con la contraseña nueva.</p>
+      <button class="btn btn-primario btn-grande" type="submit">Guardar contraseña</button>
+      <button class="btn btn-secundario" type="button" data-accion="usr-clave-cerrar">Cancelar</button>
+    </form>
+  </div>`;
 }
 
 function supOpciones() {
@@ -839,6 +863,18 @@ app.addEventListener('click', async e => {
     return;
   }
   if (acc === 'recargar-reclamos') { S.elegidos = null; return supEmitir(true); }
+  if (acc === 'usr-clave') { S.usrClave = el.dataset.uid; supUsuarios(); setTimeout(() => { const i = document.querySelector('[data-form=usr-clave] input'); if (i) i.focus(); }, 50); return; }
+  if (acc === 'usr-clave-cerrar') { S.usrClave = null; supUsuarios(); return; }
+  if (acc === 'usr-eliminar') {
+    const u = (S.usuarios || []).find(x => x.id === el.dataset.uid);
+    if (!u) return;
+    if (!confirm(`¿Eliminar a ${u.nombre} (${u.usuario})?\n\nSe borra su cuenta y no va a poder ingresar más. No se puede deshacer. Lo que ya marcó en las OT y en la poda queda registrado.\n\nSi solo querés que no entre por un tiempo, usá "Desactivar".`)) return;
+    el.disabled = true; el.textContent = 'Eliminando…';
+    try { await db.adminUsuario('eliminar', u.id); toast(`${u.nombre} fue eliminado`, 'ok'); }
+    catch (err) { toast(err.message, 'error'); }
+    supUsuarios();
+    return;
+  }
   if (acc === 'activo') {
     try { await db.actualizarUsuario(el.dataset.uid, { activo: el.dataset.valor === '1' }); supUsuarios(); }
     catch (err) { toast(err.message, 'error'); }
@@ -944,6 +980,19 @@ app.addEventListener('submit', async e => {
       S.elegidos = null;
       navegar('#/sup/ots');
     } catch (err) { toast('No se pudo emitir: ' + err.message, 'error'); ocupado(false); }
+    return;
+  }
+
+  if (f.dataset.form === 'usr-clave') {
+    const u = (S.usuarios || []).find(x => x.id === S.usrClave);
+    if (!u) return;
+    if (String(d.clave || '').length < 6) return toast('La contraseña necesita al menos 6 caracteres.', 'error');
+    ocupado(true); if (boton) boton.textContent = 'Guardando…';
+    try {
+      await db.adminUsuario('clave', u.id, d.clave);
+      S.usrClave = null; supUsuarios();
+      toast(`Contraseña de ${u.nombre} cambiada`, 'ok');
+    } catch (err) { toast(err.message, 'error'); ocupado(false); if (boton) boton.textContent = 'Guardar contraseña'; }
     return;
   }
 

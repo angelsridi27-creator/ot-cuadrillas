@@ -9,7 +9,7 @@ import {
   doc, getDoc, getDocs, setDoc, updateDoc, onSnapshot, collection, query, where,
   writeBatch, serverTimestamp, deleteField
 } from 'firebase/firestore';
-import { firebaseConfig, CORREO_ADMIN, DOMINIO_USUARIOS } from './config.js';
+import { firebaseConfig, CORREO_ADMIN, DOMINIO_USUARIOS, URL_ADMIN_USUARIOS } from './config.js';
 import { COLORES_DEFECTO, categoriaOT, textoInicialOT, compararPiquetes, hoyISO, horaLocal, fechaAR, formatoNroOT, ESTADO_PRIVADO, textoPiquete } from './logica.js';
 
 const app = initializeApp(firebaseConfig);
@@ -265,6 +265,24 @@ export async function crearUsuario({ usuario, clave, nombre, rol, cuadrilla }) {
 
 export function actualizarUsuario(uid, cambios) {
   return updateDoc(doc(db, 'usuarios', uid), cambios);
+}
+
+/**
+ * Cambiar la contraseña (op 'clave') o eliminar (op 'eliminar') a otro usuario.
+ * Lo hace el Apps Script de la planilla APP_Poda, que verifica que quien pide sea supervisor.
+ */
+export async function adminUsuario(op, uid, clave) {
+  const idToken = await auth.currentUser.getIdToken();
+  let r;
+  try {
+    // texto plano: así el navegador no hace la consulta previa que Apps Script no responde
+    const resp = await fetch(URL_ADMIN_USUARIOS, { method: 'POST', body: JSON.stringify({ action: 'adminUsuario', op, uid, clave, idToken }) });
+    r = await resp.json();
+  } catch (e) {
+    throw new Error('No se pudo conectar con el servidor. Revisá la conexión y probá de nuevo.');
+  }
+  if (!r || !r.ok) throw new Error((r && r.mensaje) || 'No se pudo hacer el cambio.');
+  return r;
 }
 
 // ---------------- Poda peligrosa (supervisor) ----------------
