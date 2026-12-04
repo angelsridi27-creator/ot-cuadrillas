@@ -267,6 +267,13 @@ export function actualizarUsuario(uid, cambios) {
   return updateDoc(doc(db, 'usuarios', uid), cambios);
 }
 
+// ---------------- Poda peligrosa (supervisor) ----------------
+
+/** Tramos de la app de poda (solo se escucha mientras el supervisor tiene abierta la sección). */
+export function escucharPodaTramos(cb, onError) {
+  return onSnapshot(collection(db, 'poda_tramos'), s => cb(s.docs.map(conId)), onError);
+}
+
 // ---------------- Poda privada (supervisor) ----------------
 
 /** Casos para revisar: reclamos de poda que pueden coincidir con un vano certificado. */

@@ -18,4 +18,7 @@ export const DOMINIO_USUARIOS = 'cuadrillas.app';
 // Cuando se defina, poner '' para que el PDF use el número de cada OT.
 export const NRO_OT_PDF = 'xxxx-xx-xx';
 
-export const VERSION_APP = '1.5.1';
+// App de poda (mismo proyecto de Firebase y mismo sitio: la sesión del administrador se comparte).
+export const URL_APP_PODA = 'https://angelsridi27-creator.github.io/poda-epec/';
+
+export const VERSION_APP = '1.6.0';

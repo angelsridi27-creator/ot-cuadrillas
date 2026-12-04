@@ -4,9 +4,10 @@ import {
   agruparPorCategoria, jornadasDeOT, jornadaDeFecha, hoyISO, fechaAR, fondoPrioridad,
   avanceOT, categoriaOT, textoInicialOT, compararPiquetes, CATEGORIAS_OT, MAX_JORNADAS,
   COLORES_DEFECTO, secuenciaDeNro, estadoMarca, MOTIVOS_PROCESO, privadoDe, activarPrivados,
-  textoPiquete, excluidoDeOT, codigoDeLinea, textoRelevamiento, resumenPrivados, fechaRelevISO
+  textoPiquete, excluidoDeOT, codigoDeLinea, textoRelevamiento, resumenPrivados, fechaRelevISO,
+  PODA_PELIGROSA, podaPeligrosaDe
 } from './logica.js';
-import { VERSION_APP, NRO_OT_PDF } from './config.js';
+import { VERSION_APP, NRO_OT_PDF, URL_APP_PODA } from './config.js';
 
 // ---------------- Estado y utilidades ----------------
 
@@ -459,6 +460,7 @@ function pintarCierre() {
 function vistaSupervisor(seccion) {
   const secciones = [['ots', 'OT emitidas'], ['emitir', 'Emitir OT'],
     ...(S.config.tachadoPodaPrivada ? [['privada', `Poda privada${S.nRevisar ? ' · ' + S.nRevisar : ''}`]] : []),
+    ['peligrosa', 'Poda peligrosa'],
     ['usuarios', 'Usuarios'], ['colores', 'Colores'], ['opciones', 'Opciones']];
   render(`
   <div class="panel">
@@ -466,6 +468,7 @@ function vistaSupervisor(seccion) {
       <span class="marca-chica">Cuadrillas · OT</span>
       ${secciones.map(([k, t]) => `<a href="#/sup/${k}" ${k === seccion ? 'aria-current="page"' : ''}>${t}</a>`).join('')}
       <a href="#/mis">Vista cuadrilla</a>
+      <a href="${URL_APP_PODA}" target="_blank" rel="noopener">App de poda ↗</a>
       <button class="panel-salir" data-accion="salir">${icono.salir} Salir</button>
     </nav>
     <main class="panel-main" id="panel-main"><p class="nota">Cargando…</p></main>
@@ -475,6 +478,7 @@ function vistaSupervisor(seccion) {
   if (seccion === 'colores') return supColores();
   if (seccion === 'privada') return S.config.tachadoPodaPrivada ? supPrivada() : supOpciones();
   if (seccion === 'opciones') return supOpciones();
+  if (seccion === 'peligrosa') return supPeligrosa();
   return supOts();
 }
 
@@ -503,6 +507,42 @@ function supPrivada() {
   S.subs.push(db.escucharRevisar(pintar, err => panelMain(`<p class="error">${esc(err.message)}</p>`)));
 }
 const ESTADO_PRIVADO_UI = 'Realizado (privado)';
+
+// Poda peligrosa de todas las zonas, leída de la app de poda (solo lectura)
+function supPeligrosa() {
+  const pintar = tramos => {
+    const lista = podaPeligrosaDe(tramos);
+    const n = lista.reduce((a, x) => a + x.vanos.length, 0);
+    const porEstado = PODA_PELIGROSA.map(e => ({ ...e, n: lista.reduce((a, x) => a + x.vanos.filter(v => v.estado === e.id).length, 0) }));
+    const zonas = [...new Set(lista.map(x => x.t.zona || 'Sin zona'))];
+    panelMain(`
+      <div class="panel-cab"><div><h1>Poda peligrosa${n ? ' · ' + n + ' vano' + (n === 1 ? '' : 's') : ''}</h1>
+        <p class="gris">Vanos en poda cerca, muy cerca y en altura de todas las zonas, según la app de poda. Tocá un tramo para verlo en la app de poda.</p></div>
+        <a class="btn btn-secundario" href="${URL_APP_PODA}" target="_blank" rel="noopener">Abrir app de poda ↗</a></div>
+      ${n ? `<div class="pel-resumen">${porEstado.map(e => `<span class="pel-chip" style="--c:${e.color}"><b>${e.n}</b> ${esc(e.corto)}</span>`).join('')}</div>`
+        : '<div class="vacio"><strong>No hay poda peligrosa</strong><span>Ningún vano de poda está en cerca, muy cerca o en altura.</span></div>'}
+      ${zonas.map(z => {
+        const deZona = lista.filter(x => (x.t.zona || 'Sin zona') === z);
+        return `
+        <section class="pel-zona">
+          <h2>${esc(z)} · ${deZona.reduce((a, x) => a + x.vanos.length, 0)} vano${deZona.reduce((a, x) => a + x.vanos.length, 0) === 1 ? '' : 's'}</h2>
+          <div class="pel-grilla">
+          ${deZona.map(({ t, vanos }) => `
+            <a class="tarjeta pel-tramo" href="${URL_APP_PODA}#/t/${encodeURIComponent(t.id)}/peligrosa" target="_blank" rel="noopener">
+              <div class="fila-esp"><strong>Tramo ${esc(t.tramoTxt || t.tramo)}</strong><span class="chico gris">${vanos.length} vano${vanos.length === 1 ? '' : 's'} ↗</span></div>
+              <span class="chico">${esc(t.linea)}</span>
+              <span class="pel-vanos">${vanos.map(v => {
+                const e = PODA_PELIGROSA.find(x => x.id === v.estado);
+                return `<span class="pel-chip" style="--c:${e.color}"><b>${esc(v.v)}</b> ${esc(e.corto)}${v.fecha ? ' · ' + fechaAR(v.fecha).slice(0, 5) : ''}${v.empresa ? ' · ' + esc(v.empresa) : ''}</span>`;
+              }).join('')}</span>
+            </a>`).join('')}
+          </div>
+        </section>`;
+      }).join('')}`);
+  };
+  panelMain('<p class="nota">Cargando…</p>');
+  S.subs.push(db.escucharPodaTramos(pintar, err => panelMain(`<p class="error">${esc(err.message)}</p>`)));
+}
 
 const panelMain = html => { const m = document.getElementById('panel-main'); if (m) m.innerHTML = html; };
 

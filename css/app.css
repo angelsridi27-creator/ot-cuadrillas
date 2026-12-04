@@ -223,3 +223,14 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--verde); }
 .revisar .candidatos { display: flex; flex-direction: column; gap: 8px; }
 .revisar .candidatos .btn { justify-content: flex-start; text-align: left; height: auto; min-height: 44px; padding: 8px 14px; }
 .revisar .btn-peligro { align-self: flex-start; }
+
+/* Poda peligrosa (panel del supervisor) */
+.pel-resumen { display: flex; flex-wrap: wrap; gap: 8px; }
+.pel-zona { display: flex; flex-direction: column; gap: 10px; }
+.pel-zona h2 { font-size: 17px; margin: 8px 0 0; }
+.pel-grilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.pel-tramo { text-decoration: none; color: var(--tinta); gap: 8px; border-color: #F3B4AE; }
+.pel-tramo:hover { border-color: var(--rojo); }
+.pel-vanos { display: flex; flex-wrap: wrap; gap: 6px; }
+.pel-chip { display: inline-flex; gap: 4px; align-items: baseline; font-size: 13px; padding: 3px 8px; border-radius: 8px;
+  background: color-mix(in srgb, var(--c) 12%, #fff); border-left: 4px solid var(--c); }

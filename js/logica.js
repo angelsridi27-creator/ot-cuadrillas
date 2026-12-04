@@ -272,3 +272,25 @@ export function avanceOT(ot) {
   const prioPendientes = items.filter(it => prio[it.rid] && !priv(it) && estadoMarca(marcas[it.rid]) !== 'realizado').length;
   return { total, hechos, privados, enProceso, prioPendientes, pct: total ? Math.round(((hechos + privados) / total) * 100) : 0 };
 }
+
+// ---------------- Poda peligrosa (de la app de poda) ----------------
+
+/** Estados de poda peligrosa, con los mismos colores que la app de poda. */
+export const PODA_PELIGROSA = [
+  { id: 'Poda Cerca', corto: 'Cerca', color: '#B7791F' },
+  { id: 'Poda Muy Cerca', corto: 'Muy cerca', color: '#C62828' },
+  { id: 'Poda en Altura', corto: 'En altura', color: '#6A1B9A' }
+];
+
+/** Vanos con poda peligrosa de los tramos de poda (no limpieza), por zona y tramo. */
+export function podaPeligrosaDe(tramos) {
+  const ids = PODA_PELIGROSA.map(e => e.id);
+  return tramos.filter(t => t && t.categoria !== 'limpieza')
+    .map(t => ({
+      t,
+      vanos: Object.values(t.vanos || {}).filter(v => v && v.activo !== false && ids.includes(v.estado))
+        .sort((a, b) => (a.o || 0) - (b.o || 0))
+    }))
+    .filter(x => x.vanos.length)
+    .sort((a, b) => String(a.t.zona || '').localeCompare(String(b.t.zona || ''), 'es') || (a.t.tramo || 0) - (b.t.tramo || 0));
+}
