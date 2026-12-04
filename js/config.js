@@ -29,7 +29,7 @@ export const URL_TABLERO_LICENCIAS = 'https://script.google.com/macros/s/AKfycbx
 export const URL_ADMIN_USUARIOS = 'https://script.google.com/macros/s/AKfycbz0IMl0nAI7lY8rtjzImtL0_URi38BNl3EETrYz1XiPKWCrdMZiMpM_PG4kfoh53UQ4CQ/exec';
 
 // Nombre de la app y firma
-export const TITULO_APP = 'Mantenimiento General Franja de Servidumbre';
+export const TITULO_APP = 'Mantenimiento General CBA';
 export const FIRMA = 'Desarrollado por Angel Sridi';
 
-export const VERSION_APP = '1.10.0';
+export const VERSION_APP = '1.10.1';
