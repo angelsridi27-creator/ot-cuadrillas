@@ -32,4 +32,4 @@ export const URL_ADMIN_USUARIOS = 'https://script.google.com/macros/s/AKfycbz0IM
 export const TITULO_APP = 'Mantenimiento General CBA';
 export const FIRMA = 'Desarrollado por Angel Sridi';
 
-export const VERSION_APP = '1.12.0';
+export const VERSION_APP = '1.12.1';

@@ -573,13 +573,11 @@ function pintarAvance(tramos) {
     lista.sort(orden === 'nombre' ? (a, b) => a.linea.localeCompare(b.linea, 'es')
       : orden === 'zona' ? (a, b) => (a.zonas[0] || '').localeCompare(b.zonas[0] || '', 'es') || a.linea.localeCompare(b.linea, 'es')
       : (a, b) => a.pct - b.pct || b.total - a.total);
-    const barra = l => `<div class="av-barra" role="img" aria-label="${l.pct}% certificado">${ESTADOS_PODA.filter(e => l.porEstado[e.id])
-      .map(e => `<span style="width:${l.porEstado[e.id] / l.total * 100}%;background:${e.color}" title="${esc(e.corto)}: ${l.porEstado[e.id]}"></span>`).join('')}</div>`;
-    const usados = ESTADOS_PODA.filter(e => lista.some(l => l.porEstado[e.id]));
+    // solo lo certificado; el resto de la barra queda gris
+    const barra = l => `<div class="av-barra" role="img" aria-label="${l.pct}% certificado"><span style="width:${l.cert / l.total * 100}%;background:#1D4ED8"></span></div>`;
     panelMain(`
       <div class="panel-cab"><div><h1>Porcentaje de avance</h1>
-        <p class="gris">Vanos certificados sobre el total de vanos de poda de cada línea, según la app de poda. Se actualiza en vivo.</p></div>
-        <a class="btn btn-secundario" href="${URL_APP_PODA}" target="_blank" rel="noopener">Abrir app de poda ↗</a></div>
+        <p class="gris">Vanos certificados sobre el total de vanos de poda de cada línea, según la app de poda. Se actualiza en vivo.</p></div></div>
       <section class="tarjeta av-total">
         <div class="fila-esp"><strong>Total · ${tot.cert} de ${tot.total} vanos certificados</strong><span class="av-pct">${pctTot}%</span></div>
         <div class="av-barra"><span style="width:${pctTot}%;background:#1D4ED8"></span></div>
@@ -592,7 +590,6 @@ function pintarAvance(tramos) {
           <option value="zona" ${orden === 'zona' ? 'selected' : ''}>Zona</option>
         </select></label>
       </div>
-      <div class="av-leyenda">${usados.map(e => `<span><i style="background:${e.color}"></i>${esc(e.corto)}</span>`).join('')}</div>
       ${lista.length ? `<div class="tabla-caja"><table class="tabla av-tabla">
         <thead><tr><th>Línea</th><th>Zona</th><th>Tramos</th><th class="num">Certificados</th><th class="av-col-barra">Avance</th><th class="num">%</th></tr></thead>
         <tbody>${lista.map(l => `<tr>
@@ -616,8 +613,7 @@ function supPeligrosa() {
     const zonas = [...new Set(lista.map(x => x.t.zona || 'Sin zona'))];
     panelMain(`
       <div class="panel-cab"><div><h1>Poda peligrosa${n ? ' · ' + n + ' vano' + (n === 1 ? '' : 's') : ''}</h1>
-        <p class="gris">Vanos en poda cerca, muy cerca y en altura de todas las zonas, según la app de poda. Tocá un tramo para verlo en la app de poda.</p></div>
-        <a class="btn btn-secundario" href="${URL_APP_PODA}" target="_blank" rel="noopener">Abrir app de poda ↗</a></div>
+        <p class="gris">Vanos en poda cerca, muy cerca y en altura de todas las zonas, según la app de poda. Tocá un tramo para verlo en la app de poda.</p></div></div>
       ${n ? `<div class="pel-resumen">${porEstado.map(e => `<span class="pel-chip" style="--c:${e.color}"><b>${e.n}</b> ${esc(e.corto)}</span>`).join('')}</div>`
         : '<div class="vacio"><strong>No hay poda peligrosa</strong><span>Ningún vano de poda está en cerca, muy cerca o en altura.</span></div>'}
       ${zonas.map(z => {
