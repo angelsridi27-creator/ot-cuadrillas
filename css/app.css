@@ -273,3 +273,12 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--verde); }
 .fila-planilla.editando { background: var(--verde-claro); border-radius: 10px; padding: 12px; }
 .fila-planilla-texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 240px; }
 .fila-planilla-texto a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gris); }
+
+/* Permisos de supervisores */
+.hoja-permisos { width: min(560px, 94vw) !important; max-height: 90vh; }
+.grupos-permisos { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.grupos-permisos fieldset { border: 1px solid var(--borde); border-radius: 12px; padding: 8px 12px 10px; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.grupos-permisos legend { font-weight: 700; font-size: 13px; padding: 0 4px; }
+.casilla { flex-direction: row !important; align-items: center; gap: 8px !important; font-weight: 500 !important; color: var(--tinta) !important; font-size: 14px !important; min-height: 32px; cursor: pointer; }
+.etiqueta-limitado { font-size: 11px; font-weight: 700; color: #8A5A00; background: #FFF4D6; border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
+.enlace { background: none; border: 0; padding: 4px 0; color: var(--verde); font-weight: 600; cursor: pointer; text-decoration: underline; }

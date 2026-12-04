@@ -294,3 +294,27 @@ export function podaPeligrosaDe(tramos) {
     .filter(x => x.vanos.length)
     .sort((a, b) => String(a.t.zona || '').localeCompare(String(b.t.zona || ''), 'es') || (a.t.tramo || 0) - (b.t.tramo || 0));
 }
+
+// ---------------- Permisos de los supervisores (los administra el dueño de la app) ----------------
+
+/** Partes del panel que el dueño puede sacarle a un supervisor (por defecto ve todo). */
+export const PERMISOS_PANEL = [
+  { grupo: 'Cuadrillas', items: [['ots', 'OT emitidas'], ['emitir', 'Emitir OT'], ['privada', 'Poda privada'], ['mis', 'Vista cuadrilla']] },
+  { grupo: 'Planillas', items: [['planillasAdmin', 'Administrar planillas (agregar, editar, borrar)']] },
+  { grupo: 'Configuración', items: [['usuarios', 'Usuarios'], ['colores', 'Colores'], ['opciones', 'Opciones']] },
+  { grupo: 'Otros', items: [['peligrosa', 'Poda peligrosa'], ['appPoda', 'App de poda'], ['licencias', 'Tablero de licencias']] }
+];
+
+/** ¿Un perfil puede ver una parte del panel? (dueno = la cuenta de administrador, ve todo) */
+export function puedeVer(perfil, clave, dueno) {
+  if (dueno) return true;
+  const ocultos = (perfil && perfil.permisos && perfil.permisos.ocultos) || [];
+  return !ocultos.includes(clave);
+}
+
+/** ¿Un perfil puede ver una planilla del menú? Se identifica por id (o por link, en las viejas). */
+export function puedeVerPlanilla(perfil, planilla, dueno) {
+  if (dueno) return true;
+  const ocultas = (perfil && perfil.permisos && perfil.permisos.planillasOcultas) || [];
+  return !ocultas.includes(planilla.id) && !ocultas.includes(planilla.url);
+}

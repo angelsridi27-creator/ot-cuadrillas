@@ -75,8 +75,22 @@ export function escucharConfig(cb) {
 /** Links a planillas del menú del panel (lista completa, en orden). */
 export function guardarPlanillas(lista) {
   return setDoc(doc(db, 'config', 'general'), {
-    planillas: lista.map(p => ({ nombre: String(p.nombre || '').trim(), url: String(p.url || '').trim() }))
+    // cada planilla lleva un id fijo para poder ocultársela a un supervisor aunque cambie el link
+    planillas: lista.map(p => ({ id: p.id || ('P' + Math.random().toString(36).slice(2, 10)),
+      nombre: String(p.nombre || '').trim(), url: String(p.url || '').trim() }))
   }, { merge: true });
+}
+
+/** Permisos de un supervisor (solo los cambia la cuenta de administrador). */
+export function guardarPermisos(uid, permisos) {
+  return updateDoc(doc(db, 'usuarios', uid), {
+    permisos: { ocultos: permisos.ocultos || [], planillasOcultas: permisos.planillasOcultas || [] }
+  });
+}
+
+/** Mi propio perfil en vivo (para que un cambio de permisos se vea sin volver a entrar). */
+export function escucharMiPerfil(uid, cb) {
+  return onSnapshot(doc(db, 'usuarios', uid), s => cb(s.exists() ? s.data() : null), () => {});
 }
 
 /** Interruptor del supervisor: tachar o no en las OT la poda que certifican los inspectores. */

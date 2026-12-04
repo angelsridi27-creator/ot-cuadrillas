@@ -5,7 +5,7 @@ import {
   avanceOT, categoriaOT, textoInicialOT, compararPiquetes, CATEGORIAS_OT, MAX_JORNADAS,
   COLORES_DEFECTO, secuenciaDeNro, estadoMarca, MOTIVOS_PROCESO, privadoDe, activarPrivados,
   textoPiquete, excluidoDeOT, codigoDeLinea, textoRelevamiento, resumenPrivados, fechaRelevISO,
-  PODA_PELIGROSA, podaPeligrosaDe
+  PODA_PELIGROSA, podaPeligrosaDe, PERMISOS_PANEL, puedeVer, puedeVerPlanilla
 } from './logica.js';
 import { VERSION_APP, NRO_OT_PDF, URL_APP_PODA, URL_TABLERO_LICENCIAS, CORREO_ADMIN, TITULO_APP, FIRMA } from './config.js';
 
@@ -20,6 +20,18 @@ const app = document.getElementById('app');
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const esSup = () => S.perfil && S.perfil.rol === 'supervisor';
+// Dueño de la app (cuenta de administrador): ve todo y es el único que cambia permisos
+const esDueno = () => !!(S.user && String(S.user.email || '').toLowerCase() === CORREO_ADMIN);
+const puede = clave => puedeVer(S.perfil, clave, esDueno());
+const planillasVisibles = () => (S.config.planillas || []).filter(p => puedeVerPlanilla(S.perfil, p, esDueno()));
+// Secciones del panel en orden (para elegir a dónde entra un supervisor) y su permiso
+const SECCIONES_PANEL = [['ots', 'ots'], ['emitir', 'emitir'], ['privada', 'privada'], ['peligrosa', 'peligrosa'],
+  ['planillas', 'planillasAdmin'], ['usuarios', 'usuarios'], ['colores', 'colores'], ['opciones', 'opciones']];
+const permisoDeSeccion = s => (SECCIONES_PANEL.find(([k]) => k === s) || [s, s])[1];
+const primeraSeccion = () => {
+  const s = SECCIONES_PANEL.find(([k, p]) => puede(p) && (k !== 'privada' || S.config.tachadoPodaPrivada));
+  return s ? s[0] : 'sin-acceso';
+};
 
 function limpiarSubs() { S.subs.forEach(u => { try { u(); } catch (_) { /* nada */ } }); S.subs = []; }
 
@@ -109,8 +121,9 @@ function enrutar() {
   if (S.perfil.rol === 'inspector') return vistaInspector();
   const r = ruta();
   if (r.a === 'ot' && r.b) return r.c === 'cierre' ? vistaCierre(r.b) : vistaOt(r.b);
-  if (r.a === 'sup' && esSup()) return vistaSupervisor(r.b || 'ots');
-  if (esSup() && r.a === '') return navegar('#/sup/ots');
+  if (r.a === 'sup' && esSup()) return vistaSupervisor(r.b || primeraSeccion());
+  if (esSup() && r.a === '') return navegar('#/sup/' + primeraSeccion());
+  if (esSup() && r.a === 'mis' && !puede('mis')) return navegar('#/sup/' + primeraSeccion());
   return vistaMisOts();
 }
 
@@ -460,16 +473,21 @@ function pintarCierre() {
 // ---------------- Vistas: supervisor ----------------
 
 function vistaSupervisor(seccion) {
+  // Entrada por defecto (OT emitidas) sin permiso: se va a la primera sección que sí tenga
+  if (seccion === 'ots' && !puede('ots') && primeraSeccion() !== 'sin-acceso') return navegar('#/sup/' + primeraSeccion());
   // Menú agrupado: Cuadrillas y Configuración se despliegan; el resto queda suelto
   const grupos = [
-    { id: 'cuadrillas', titulo: 'Cuadrillas', items: [['ots', 'OT emitidas'], ['emitir', 'Emitir OT'],
-      ...(S.config.tachadoPodaPrivada ? [['privada', `Poda privada${S.nRevisar ? ' · ' + S.nRevisar : ''}`]] : []),
-      ['#/mis', 'Vista cuadrilla']] },
+    { id: 'cuadrillas', titulo: 'Cuadrillas', items: [
+      ...(puede('ots') ? [['ots', 'OT emitidas']] : []), ...(puede('emitir') ? [['emitir', 'Emitir OT']] : []),
+      ...(S.config.tachadoPodaPrivada && puede('privada') ? [['privada', `Poda privada${S.nRevisar ? ' · ' + S.nRevisar : ''}`]] : []),
+      ...(puede('mis') ? [['#/mis', 'Vista cuadrilla']] : [])] },
     { id: 'planillas', titulo: 'Planillas', items: [
-      ...(S.config.planillas || []).map(p => [p.url, `${esc(p.nombre || 'Planilla')} ↗`]),
-      ['planillas', S.config.planillas && S.config.planillas.length ? 'Administrar planillas' : '+ Agregar planillas']] },
-    { id: 'config', titulo: 'Configuración', items: [['usuarios', 'Usuarios'], ['colores', 'Colores'], ['opciones', 'Opciones']] }
-  ];
+      ...planillasVisibles().map(p => [p.url, `${esc(p.nombre || 'Planilla')} ↗`]),
+      ...(puede('planillasAdmin') ? [['planillas', S.config.planillas && S.config.planillas.length ? 'Administrar planillas' : '+ Agregar planillas']] : [])] },
+    { id: 'config', titulo: 'Configuración', items: [
+      ...(puede('usuarios') ? [['usuarios', 'Usuarios']] : []), ...(puede('colores') ? [['colores', 'Colores']] : []),
+      ...(puede('opciones') ? [['opciones', 'Opciones']] : [])] }
+  ].filter(g => g.items.length);
   const enlace = ([k, t]) => /^https?:/i.test(k)
     ? `<a href="${esc(k)}" target="_blank" rel="noopener">${t}</a>`
     : k.startsWith('#')
@@ -485,13 +503,18 @@ function vistaSupervisor(seccion) {
           <summary>${g.titulo}</summary>
           <div class="menu-items">${g.items.map(enlace).join('')}</div>
         </details>`).join('')}
-      ${enlace(['peligrosa', 'Poda peligrosa'])}
-      <a href="${URL_APP_PODA}" target="_blank" rel="noopener">App de poda ↗</a>
-      <a href="${URL_TABLERO_LICENCIAS}" target="_blank" rel="noopener">Tablero de licencias ↗</a>
+      ${puede('peligrosa') ? enlace(['peligrosa', 'Poda peligrosa']) : ''}
+      ${puede('appPoda') ? `<a href="${URL_APP_PODA}" target="_blank" rel="noopener">App de poda ↗</a>` : ''}
+      ${puede('licencias') ? `<a href="${URL_TABLERO_LICENCIAS}" target="_blank" rel="noopener">Tablero de licencias ↗</a>` : ''}
       <button class="panel-salir" data-accion="salir">${icono.salir} Salir</button>
     </nav>
     <main class="panel-main" id="panel-main"><p class="nota">Cargando…</p></main>
   </div>`);
+  if (seccion === 'sin-acceso' || !puede(permisoDeSeccion(seccion))) {
+    return panelMain(`<div class="vacio"><strong>Sin acceso</strong><span>${seccion === 'sin-acceso'
+      ? 'Tu usuario todavía no tiene ninguna sección del panel habilitada.'
+      : 'Tu usuario no tiene acceso a esta sección.'} Pedile al administrador que lo revise.</span></div>`);
+  }
   if (seccion === 'emitir') return supEmitir();
   if (seccion === 'usuarios') return supUsuarios();
   if (seccion === 'colores') return supColores();
@@ -687,16 +710,18 @@ async function supUsuarios() {
           <tbody>${S.usuarios.map(u => {
             const admin = esCuentaAdmin(u), yo = u.id === S.user.uid;
             return `<tr class="${u.activo === false ? 'fila-inactiva' : ''}">
-            <td class="negrita">${esc(u.nombre)}${u.activo === false ? ' <span class="chico gris">(desactivado)</span>' : ''}</td><td class="mono">${esc(u.usuario)}</td>
+            <td class="negrita">${esc(u.nombre)}${u.activo === false ? ' <span class="chico gris">(desactivado)</span>' : ''}${u.rol === 'supervisor' && !admin && permisosLimitados(u) ? ' <span class="etiqueta-limitado">Acceso limitado</span>' : ''}</td><td class="mono">${esc(u.usuario)}</td>
             <td>${u.rol === 'supervisor' ? 'Supervisor' : u.rol === 'inspector' ? 'Inspector de poda' : 'Operario'}</td><td>${esc(u.cuadrilla)}</td>
             <td><div class="acciones-usr">${admin ? '<span class="chico gris">Administrador</span>' : `
               <button class="btn btn-chico" data-accion="activo" data-uid="${esc(u.id)}" data-valor="${u.activo === false ? '1' : '0'}">${u.activo === false ? 'Reactivar' : 'Desactivar'}</button>
               <button class="btn btn-chico" data-accion="usr-clave" data-uid="${esc(u.id)}">Contraseña</button>
+              ${esDueno() && u.rol === 'supervisor' ? `<button class="btn btn-chico" data-accion="usr-permisos" data-uid="${esc(u.id)}">Permisos</button>` : ''}
               ${yo ? '' : `<button class="btn btn-chico btn-peligro" data-accion="usr-eliminar" data-uid="${esc(u.id)}">Eliminar</button>`}`}
             </div></td>
           </tr>`; }).join('')}</tbody></table></div>` : '<p class="nota">Todavía no hay usuarios. Creá el primero con el formulario.</p>'}
       </section>
       ${S.usrClave ? hojaClave(S.usuarios.find(u => u.id === S.usrClave)) : ''}
+      ${S.usrPermisos && esDueno() ? hojaPermisos(S.usuarios.find(u => u.id === S.usrPermisos)) : ''}
       <form class="tarjeta lateral" data-form="usuario">
         <h2>Nuevo usuario</h2>
         <label>Nombre y apellido<input name="nombre" required placeholder="ej.: Gustavo Rojo"></label>
@@ -713,6 +738,37 @@ async function supUsuarios() {
 
 const esCuentaAdmin = u => String(u.usuario || '').toLowerCase() === CORREO_ADMIN ||
   (u.id === S.user.uid && String(S.user.email || '').toLowerCase() === CORREO_ADMIN);
+
+const permisosLimitados = u => !!(u.permisos && ((u.permisos.ocultos || []).length || (u.permisos.planillasOcultas || []).length));
+
+/** Permisos de un supervisor: qué partes del panel y qué planillas ve (solo la cuenta de administrador). */
+function hojaPermisos(u) {
+  if (!u) return '';
+  const ocultos = (u.permisos && u.permisos.ocultos) || [];
+  const plOcultas = (u.permisos && u.permisos.planillasOcultas) || [];
+  const casilla = (nombre, valor, texto, marcado) =>
+    `<label class="casilla"><input type="checkbox" name="${nombre}" value="${esc(valor)}" ${marcado ? 'checked' : ''}><span>${texto}</span></label>`;
+  const planillas = S.config.planillas || [];
+  return `
+  <div class="velo velo-fijo" data-accion="usr-permisos-cerrar">
+    <form class="hoja hoja-permisos" role="dialog" aria-modal="true" aria-label="Permisos" data-form="usr-permisos" data-accion="nada">
+      <div><span class="etiqueta">Permisos del panel</span><strong class="hoja-pq">${esc(u.nombre)}</strong><span class="chico gris">Tildado = lo ve. Lo que destildes desaparece de su menú.</span></div>
+      <div class="grupos-permisos">
+        ${PERMISOS_PANEL.map(g => `
+          <fieldset><legend>${g.grupo}</legend>
+            ${g.items.map(([k, t]) => casilla('ver', k, esc(t), !ocultos.includes(k))).join('')}
+            ${g.grupo === 'Planillas' ? (planillas.length
+              ? planillas.map(p => casilla('planilla', p.id || p.url, `${esc(p.nombre)} <span class="chico gris">(link)</span>`, !plOcultas.includes(p.id) && !plOcultas.includes(p.url))).join('')
+              : '<span class="chico gris">Todavía no hay planillas cargadas.</span>') : ''}
+          </fieldset>`).join('')}
+      </div>
+      <div class="fila-esp"><button class="enlace" type="button" data-accion="perm-todo">Marcar todo</button><button class="enlace" type="button" data-accion="perm-nada">Desmarcar todo</button></div>
+      <p class="nota">Se aplica al instante, aunque esté usando la app. Las planillas igual dependen de los permisos de Google Drive.</p>
+      <button class="btn btn-primario btn-grande" type="submit">Guardar permisos</button>
+      <button class="btn btn-secundario" type="button" data-accion="usr-permisos-cerrar">Cancelar</button>
+    </form>
+  </div>`;
+}
 
 function hojaClave(u) {
   if (!u) return '';
@@ -903,6 +959,12 @@ app.addEventListener('click', async e => {
     return;
   }
   if (acc === 'recargar-reclamos') { S.elegidos = null; return supEmitir(true); }
+  if (acc === 'usr-permisos') { if (!esDueno()) return; S.usrPermisos = el.dataset.uid; supUsuarios(); return; }
+  if (acc === 'usr-permisos-cerrar') { S.usrPermisos = null; supUsuarios(); return; }
+  if (acc === 'perm-todo' || acc === 'perm-nada') {
+    document.querySelectorAll('[data-form=usr-permisos] input[type=checkbox]').forEach(c => { c.checked = acc === 'perm-todo'; });
+    return;
+  }
   if (acc === 'usr-clave') { S.usrClave = el.dataset.uid; supUsuarios(); setTimeout(() => { const i = document.querySelector('[data-form=usr-clave] input'); if (i) i.focus(); }, 50); return; }
   if (acc === 'usr-clave-cerrar') { S.usrClave = null; supUsuarios(); return; }
   if (acc === 'usr-eliminar') {
@@ -1053,6 +1115,23 @@ app.addEventListener('submit', async e => {
     return;
   }
 
+  if (f.dataset.form === 'usr-permisos') {
+    if (!esDueno()) return;
+    const u = (S.usuarios || []).find(x => x.id === S.usrPermisos);
+    if (!u) return;
+    const marcados = new Set([...f.querySelectorAll('input[name=ver]:checked')].map(c => c.value));
+    const plMarcadas = new Set([...f.querySelectorAll('input[name=planilla]:checked')].map(c => c.value));
+    const ocultos = PERMISOS_PANEL.flatMap(g => g.items.map(([k]) => k)).filter(k => !marcados.has(k));
+    const planillasOcultas = (S.config.planillas || []).map(p => p.id || p.url).filter(k => !plMarcadas.has(k));
+    ocupado(true);
+    try {
+      await db.guardarPermisos(u.id, { ocultos, planillasOcultas });
+      S.usrPermisos = null; supUsuarios();
+      toast(`Permisos de ${u.nombre} guardados`, 'ok');
+    } catch (err) { toast(err.message, 'error'); ocupado(false); }
+    return;
+  }
+
   if (f.dataset.form === 'usr-clave') {
     const u = (S.usuarios || []).find(x => x.id === S.usrClave);
     if (!u) return;
@@ -1106,6 +1185,7 @@ if ('serviceWorker' in navigator) {
 
 vistaCargando();
 let configSub = null;
+let perfilSub = null;
 let revisarSub = null;
 db.alCambiarSesion(async user => {
   S.user = user;
@@ -1113,6 +1193,16 @@ db.alCambiarSesion(async user => {
   if (!user) { S.perfil = null; return enrutar(); }
   vistaCargando('Cargando tu usuario…');
   S.perfil = await db.obtenerPerfil(user);
+  // Permisos y estado del propio usuario en vivo: si el administrador los cambia, se aplican al instante
+  if (perfilSub) { perfilSub(); perfilSub = null; }
+  if (S.perfil && !esDueno()) {
+    perfilSub = db.escucharMiPerfil(user.uid, d => {
+      if (!d || !S.perfil) return;
+      const antes = JSON.stringify([S.perfil.permisos || {}, S.perfil.activo, S.perfil.rol]);
+      S.perfil = { ...S.perfil, permisos: d.permisos, activo: d.activo, rol: d.rol };
+      if (JSON.stringify([S.perfil.permisos || {}, S.perfil.activo, S.perfil.rol]) !== antes) enrutar();
+    });
+  }
   if (revisarSub) { revisarSub(); revisarSub = null; }
   if (esSup()) {
     revisarSub = db.contarRevisar(n => {
