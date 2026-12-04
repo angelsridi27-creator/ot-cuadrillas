@@ -21,4 +21,7 @@ export const NRO_OT_PDF = 'xxxx-xx-xx';
 // App de poda (mismo proyecto de Firebase y mismo sitio: la sesión del administrador se comparte).
 export const URL_APP_PODA = 'https://angelsridi27-creator.github.io/poda-epec/';
 
-export const VERSION_APP = '1.6.0';
+// Tablero de licencias y recierres (Apps Script aparte).
+export const URL_TABLERO_LICENCIAS = 'https://script.google.com/macros/s/AKfycbxA_SO7NAzyMpFCOc70ckOFwm1sqpw3poZ0oMZ2y_TZiNYBQtl4DYDxZGpwkHmFxJ7eRA/exec';
+
+export const VERSION_APP = '1.7.0';

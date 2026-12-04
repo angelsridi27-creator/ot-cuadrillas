@@ -7,7 +7,7 @@ import {
   textoPiquete, excluidoDeOT, codigoDeLinea, textoRelevamiento, resumenPrivados, fechaRelevISO,
   PODA_PELIGROSA, podaPeligrosaDe
 } from './logica.js';
-import { VERSION_APP, NRO_OT_PDF, URL_APP_PODA } from './config.js';
+import { VERSION_APP, NRO_OT_PDF, URL_APP_PODA, URL_TABLERO_LICENCIAS } from './config.js';
 
 // ---------------- Estado y utilidades ----------------
 
@@ -115,6 +115,7 @@ function enrutar() {
 }
 
 window.addEventListener('hashchange', enrutar);
+
 window.addEventListener('online', () => refrescarAvisos());
 window.addEventListener('offline', () => refrescarAvisos());
 function refrescarAvisos() {
@@ -458,17 +459,29 @@ function pintarCierre() {
 // ---------------- Vistas: supervisor ----------------
 
 function vistaSupervisor(seccion) {
-  const secciones = [['ots', 'OT emitidas'], ['emitir', 'Emitir OT'],
-    ...(S.config.tachadoPodaPrivada ? [['privada', `Poda privada${S.nRevisar ? ' · ' + S.nRevisar : ''}`]] : []),
-    ['peligrosa', 'Poda peligrosa'],
-    ['usuarios', 'Usuarios'], ['colores', 'Colores'], ['opciones', 'Opciones']];
+  // Menú agrupado: Cuadrillas y Configuración se despliegan; el resto queda suelto
+  const grupos = [
+    { id: 'cuadrillas', titulo: 'Cuadrillas', items: [['ots', 'OT emitidas'], ['emitir', 'Emitir OT'],
+      ...(S.config.tachadoPodaPrivada ? [['privada', `Poda privada${S.nRevisar ? ' · ' + S.nRevisar : ''}`]] : []),
+      ['#/mis', 'Vista cuadrilla']] },
+    { id: 'config', titulo: 'Configuración', items: [['usuarios', 'Usuarios'], ['colores', 'Colores'], ['opciones', 'Opciones']] }
+  ];
+  const enlace = ([k, t]) => k.startsWith('#')
+    ? `<a href="${k}">${t}</a>`
+    : `<a href="#/sup/${k}" ${k === seccion ? 'aria-current="page"' : ''}>${t}</a>`;
+  const abierto = g => g.items.some(([k]) => k === seccion); // se abre solo el grupo de la sección actual
   render(`
   <div class="panel">
     <nav class="panel-nav" aria-label="Secciones">
       <span class="marca-chica">Cuadrillas · OT</span>
-      ${secciones.map(([k, t]) => `<a href="#/sup/${k}" ${k === seccion ? 'aria-current="page"' : ''}>${t}</a>`).join('')}
-      <a href="#/mis">Vista cuadrilla</a>
+      ${grupos.map(g => `
+        <details class="menu-grupo" data-grupo="${g.id}" ${abierto(g) ? 'open' : ''}>
+          <summary>${g.titulo}</summary>
+          <div class="menu-items">${g.items.map(enlace).join('')}</div>
+        </details>`).join('')}
+      ${enlace(['peligrosa', 'Poda peligrosa'])}
       <a href="${URL_APP_PODA}" target="_blank" rel="noopener">App de poda ↗</a>
+      <a href="${URL_TABLERO_LICENCIAS}" target="_blank" rel="noopener">Tablero de licencias ↗</a>
       <button class="panel-salir" data-accion="salir">${icono.salir} Salir</button>
     </nav>
     <main class="panel-main" id="panel-main"><p class="nota">Cargando…</p></main>
