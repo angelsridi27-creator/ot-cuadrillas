@@ -282,3 +282,19 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--verde); }
 .casilla { flex-direction: row !important; align-items: center; gap: 8px !important; font-weight: 500 !important; color: var(--tinta) !important; font-size: 14px !important; min-height: 32px; cursor: pointer; }
 .etiqueta-limitado { font-size: 11px; font-weight: 700; color: #8A5A00; background: #FFF4D6; border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
 .enlace { background: none; border: 0; padding: 4px 0; color: var(--verde); font-weight: 600; cursor: pointer; text-decoration: underline; }
+
+/* Porcentaje de avance por línea */
+.av-total { gap: 8px; }
+.av-total .av-pct { font-size: 22px; }
+.av-barra { display: flex; height: 12px; border-radius: 999px; overflow: hidden; background: #E6EBE8; min-width: 120px; }
+.av-barra span { display: block; height: 100%; }
+.av-controles { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.av-controles input[type=search] { flex: 1 1 260px; }
+.av-controles label { flex-direction: row; align-items: center; gap: 8px; }
+.av-leyenda { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--gris); }
+.av-leyenda i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.av-tabla .num { text-align: right; white-space: nowrap; }
+.av-col-barra { min-width: 180px; width: 30%; }
+.av-col-barra .chico { display: block; margin-top: 4px; }
+.av-pct { font-weight: 700; font-variant-numeric: tabular-nums; }
+.av-completa { color: #1D4ED8; }

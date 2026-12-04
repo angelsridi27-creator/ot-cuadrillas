@@ -302,7 +302,8 @@ export const PERMISOS_PANEL = [
   { grupo: 'Cuadrillas', items: [['ots', 'OT emitidas'], ['emitir', 'Emitir OT'], ['privada', 'Poda privada'], ['mis', 'Vista cuadrilla']] },
   { grupo: 'Planillas', items: [['planillasAdmin', 'Administrar planillas (agregar, editar, borrar)']] },
   { grupo: 'Configuración', items: [['usuarios', 'Usuarios'], ['colores', 'Colores'], ['opciones', 'Opciones']] },
-  { grupo: 'Otros', items: [['peligrosa', 'Poda peligrosa'], ['appPoda', 'App de poda'], ['licencias', 'Tablero de licencias']] }
+  { grupo: 'Poda', items: [['peligrosa', 'Vanos peligrosos'], ['avance', 'Porcentaje de avance']] },
+  { grupo: 'Otros', items: [['appPoda', 'App de poda'], ['licencias', 'Tablero de licencias']] }
 ];
 
 /** ¿Un perfil puede ver una parte del panel? (dueno = la cuenta de administrador, ve todo) */
@@ -317,4 +318,45 @@ export function puedeVerPlanilla(perfil, planilla, dueno) {
   if (dueno) return true;
   const ocultas = (perfil && perfil.permisos && perfil.permisos.planillasOcultas) || [];
   return !ocultas.includes(planilla.id) && !ocultas.includes(planilla.url);
+}
+
+// ---------------- Avance de la poda por línea (de la app de poda) ----------------
+
+/** Estados de un vano de poda, con los mismos colores que la app de poda. */
+export const ESTADOS_PODA = [
+  { id: 'Pendiente Certificacion', corto: 'Pendiente', color: '#B8C2BD' },
+  { id: 'Poda Preventiva', corto: 'Preventiva', color: '#2E7D32' },
+  { id: 'Poda Cerca', corto: 'Cerca', color: '#B7791F' },
+  { id: 'Poda Muy Cerca', corto: 'Muy cerca', color: '#C62828' },
+  { id: 'Poda en Altura', corto: 'En altura', color: '#6A1B9A' },
+  { id: 'Restos de Poda', corto: 'Restos', color: '#C2410C' },
+  { id: 'Limpieza de Traza', corto: 'Limpieza traza', color: '#0F766E' },
+  { id: 'Realizado', corto: 'Realizado', color: '#0E7490' },
+  { id: 'Certificado', corto: 'Certificado', color: '#1D4ED8' }
+];
+
+/**
+ * Avance de certificación de la poda, línea por línea (solo tramos de poda, vanos activos).
+ * Devuelve [{ clave, linea, zonas, tramos, total, cert, pct, porEstado, ultima }].
+ */
+export function avancePorLinea(tramos) {
+  const ids = ESTADOS_PODA.map(e => e.id);
+  const lineas = {};
+  for (const t of tramos) {
+    if (!t || t.categoria === 'limpieza') continue;
+    const clave = t.lineaId ? 'L' + t.lineaId : 'N' + (t.linea || '');
+    const l = lineas[clave] = lineas[clave] || { clave, linea: t.linea || 'Sin línea', zonas: [], tramos: [], total: 0, cert: 0, porEstado: {}, ultima: '' };
+    if (t.zona && !l.zonas.includes(t.zona)) l.zonas.push(t.zona);
+    l.tramos.push(t.tramoTxt || String(t.tramo || ''));
+    for (const v of Object.values(t.vanos || {})) {
+      if (!v || v.activo === false) continue;
+      const e = ids.includes(v.estado) ? v.estado : ids[0];
+      l.total++;
+      l.porEstado[e] = (l.porEstado[e] || 0) + 1;
+      if (e === 'Certificado') l.cert++;
+      if (v.fecha && v.fecha > l.ultima) l.ultima = v.fecha;
+    }
+  }
+  return Object.values(lineas).filter(l => l.total)
+    .map(l => ({ ...l, pct: Math.round(l.cert / l.total * 100) }));
 }

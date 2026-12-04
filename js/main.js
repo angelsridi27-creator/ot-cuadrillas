@@ -5,7 +5,7 @@ import {
   avanceOT, categoriaOT, textoInicialOT, compararPiquetes, CATEGORIAS_OT, MAX_JORNADAS,
   COLORES_DEFECTO, secuenciaDeNro, estadoMarca, MOTIVOS_PROCESO, privadoDe, activarPrivados,
   textoPiquete, excluidoDeOT, codigoDeLinea, textoRelevamiento, resumenPrivados, fechaRelevISO,
-  PODA_PELIGROSA, podaPeligrosaDe, PERMISOS_PANEL, puedeVer, puedeVerPlanilla
+  PODA_PELIGROSA, podaPeligrosaDe, PERMISOS_PANEL, puedeVer, puedeVerPlanilla, ESTADOS_PODA, avancePorLinea
 } from './logica.js';
 import { VERSION_APP, NRO_OT_PDF, URL_APP_PODA, URL_TABLERO_LICENCIAS, CORREO_ADMIN, TITULO_APP, FIRMA } from './config.js';
 
@@ -25,7 +25,7 @@ const esDueno = () => !!(S.user && String(S.user.email || '').toLowerCase() === 
 const puede = clave => puedeVer(S.perfil, clave, esDueno());
 const planillasVisibles = () => (S.config.planillas || []).filter(p => puedeVerPlanilla(S.perfil, p, esDueno()));
 // Secciones del panel en orden (para elegir a dónde entra un supervisor) y su permiso
-const SECCIONES_PANEL = [['ots', 'ots'], ['emitir', 'emitir'], ['privada', 'privada'], ['peligrosa', 'peligrosa'],
+const SECCIONES_PANEL = [['ots', 'ots'], ['emitir', 'emitir'], ['privada', 'privada'], ['peligrosa', 'peligrosa'], ['avance', 'avance'],
   ['planillas', 'planillasAdmin'], ['usuarios', 'usuarios'], ['colores', 'colores'], ['opciones', 'opciones']];
 const permisoDeSeccion = s => (SECCIONES_PANEL.find(([k]) => k === s) || [s, s])[1];
 const primeraSeccion = () => {
@@ -484,6 +484,9 @@ function vistaSupervisor(seccion) {
     { id: 'planillas', titulo: 'Planillas', items: [
       ...planillasVisibles().map(p => [p.url, `${esc(p.nombre || 'Planilla')} ↗`]),
       ...(puede('planillasAdmin') ? [['planillas', S.config.planillas && S.config.planillas.length ? 'Administrar planillas' : '+ Agregar planillas']] : [])] },
+    { id: 'poda', titulo: 'Poda peligrosa', items: [
+      ...(puede('peligrosa') ? [['peligrosa', 'Vanos peligrosos']] : []),
+      ...(puede('avance') ? [['avance', 'Porcentaje de avance']] : [])] },
     { id: 'config', titulo: 'Configuración', items: [
       ...(puede('usuarios') ? [['usuarios', 'Usuarios']] : []), ...(puede('colores') ? [['colores', 'Colores']] : []),
       ...(puede('opciones') ? [['opciones', 'Opciones']] : [])] }
@@ -503,7 +506,6 @@ function vistaSupervisor(seccion) {
           <summary>${g.titulo}</summary>
           <div class="menu-items">${g.items.map(enlace).join('')}</div>
         </details>`).join('')}
-      ${puede('peligrosa') ? enlace(['peligrosa', 'Poda peligrosa']) : ''}
       ${puede('appPoda') ? `<a href="${URL_APP_PODA}" target="_blank" rel="noopener">App de poda ↗</a>` : ''}
       ${puede('licencias') ? `<a href="${URL_TABLERO_LICENCIAS}" target="_blank" rel="noopener">Tablero de licencias ↗</a>` : ''}
       <button class="panel-salir" data-accion="salir">${icono.salir} Salir</button>
@@ -521,6 +523,7 @@ function vistaSupervisor(seccion) {
   if (seccion === 'privada') return S.config.tachadoPodaPrivada ? supPrivada() : supOpciones();
   if (seccion === 'opciones') return supOpciones();
   if (seccion === 'peligrosa') return supPeligrosa();
+  if (seccion === 'avance') return supAvance();
   if (seccion === 'planillas') return supPlanillas();
   return supOts();
 }
@@ -550,6 +553,59 @@ function supPrivada() {
   S.subs.push(db.escucharRevisar(pintar, err => panelMain(`<p class="error">${esc(err.message)}</p>`)));
 }
 const ESTADO_PRIVADO_UI = 'Realizado (privado)';
+
+// Porcentaje de avance de la certificación de poda, línea por línea (de la app de poda)
+function supAvance() {
+  panelMain('<p class="nota">Cargando…</p>');
+  S.subs.push(db.escucharPodaTramos(pintarAvance, err => panelMain(`<p class="error">${esc(err.message)}</p>`)));
+}
+
+function pintarAvance(tramos) {
+  if (!document.getElementById('panel-main')) return;
+  const orden = S.avanceOrden || 'pct';
+  {
+    S.avanceTramos = tramos;
+    const q = (S.avanceBuscar || '').toLowerCase();
+    let lista = avancePorLinea(tramos);
+    const tot = lista.reduce((a, l) => ({ total: a.total + l.total, cert: a.cert + l.cert }), { total: 0, cert: 0 });
+    const pctTot = tot.total ? Math.round(tot.cert / tot.total * 100) : 0;
+    if (q) lista = lista.filter(l => (l.linea + ' ' + l.zonas.join(' ')).toLowerCase().includes(q));
+    lista.sort(orden === 'nombre' ? (a, b) => a.linea.localeCompare(b.linea, 'es')
+      : orden === 'zona' ? (a, b) => (a.zonas[0] || '').localeCompare(b.zonas[0] || '', 'es') || a.linea.localeCompare(b.linea, 'es')
+      : (a, b) => a.pct - b.pct || b.total - a.total);
+    const barra = l => `<div class="av-barra" role="img" aria-label="${l.pct}% certificado">${ESTADOS_PODA.filter(e => l.porEstado[e.id])
+      .map(e => `<span style="width:${l.porEstado[e.id] / l.total * 100}%;background:${e.color}" title="${esc(e.corto)}: ${l.porEstado[e.id]}"></span>`).join('')}</div>`;
+    const usados = ESTADOS_PODA.filter(e => lista.some(l => l.porEstado[e.id]));
+    panelMain(`
+      <div class="panel-cab"><div><h1>Porcentaje de avance</h1>
+        <p class="gris">Vanos certificados sobre el total de vanos de poda de cada línea, según la app de poda. Se actualiza en vivo.</p></div>
+        <a class="btn btn-secundario" href="${URL_APP_PODA}" target="_blank" rel="noopener">Abrir app de poda ↗</a></div>
+      <section class="tarjeta av-total">
+        <div class="fila-esp"><strong>Total · ${tot.cert} de ${tot.total} vanos certificados</strong><span class="av-pct">${pctTot}%</span></div>
+        <div class="av-barra"><span style="width:${pctTot}%;background:#1D4ED8"></span></div>
+      </section>
+      <div class="av-controles">
+        <input type="search" data-avance-buscar placeholder="Buscar línea o zona" value="${esc(S.avanceBuscar || '')}">
+        <label>Ordenar por <select data-avance-orden>
+          <option value="pct" ${orden === 'pct' ? 'selected' : ''}>Menor avance primero</option>
+          <option value="nombre" ${orden === 'nombre' ? 'selected' : ''}>Nombre de la línea</option>
+          <option value="zona" ${orden === 'zona' ? 'selected' : ''}>Zona</option>
+        </select></label>
+      </div>
+      <div class="av-leyenda">${usados.map(e => `<span><i style="background:${e.color}"></i>${esc(e.corto)}</span>`).join('')}</div>
+      ${lista.length ? `<div class="tabla-caja"><table class="tabla av-tabla">
+        <thead><tr><th>Línea</th><th>Zona</th><th>Tramos</th><th class="num">Certificados</th><th class="av-col-barra">Avance</th><th class="num">%</th></tr></thead>
+        <tbody>${lista.map(l => `<tr>
+          <td class="negrita">${esc(l.linea)}</td>
+          <td>${esc(l.zonas.join(', '))}</td>
+          <td class="chico">${esc(l.tramos.join(', '))}</td>
+          <td class="num">${l.cert} / ${l.total}</td>
+          <td class="av-col-barra">${barra(l)}${l.ultima ? `<span class="chico gris">Último cambio ${fechaAR(l.ultima)}</span>` : ''}</td>
+          <td class="num av-pct ${l.pct === 100 ? 'av-completa' : ''}">${l.pct}%</td>
+        </tr>`).join('')}</tbody></table></div>`
+      : `<div class="vacio"><strong>${q ? 'Ninguna línea coincide con la búsqueda' : 'No hay vanos de poda cargados'}</strong></div>`}`);
+  }
+}
 
 // Poda peligrosa de todas las zonas, leída de la app de poda (solo lectura)
 function supPeligrosa() {
@@ -998,7 +1054,22 @@ app.addEventListener('click', async e => {
   }
 });
 
+app.addEventListener('input', e => {
+  if (e.target.matches('[data-avance-buscar]')) {
+    S.avanceBuscar = e.target.value;
+    clearTimeout(S.avanceReloj);
+    S.avanceReloj = setTimeout(() => { if (S.avanceTramos) supAvanceRepintar(); }, 200);
+  }
+});
+function supAvanceRepintar() {
+  // repinta con los datos ya leídos, conservando el foco y el cursor en el buscador
+  const act = document.activeElement;
+  const pos = act && act.matches && act.matches('[data-avance-buscar]') ? act.selectionStart : null;
+  pintarAvance(S.avanceTramos);
+  if (pos != null) { const el = document.querySelector('[data-avance-buscar]'); if (el) { el.focus(); el.setSelectionRange(pos, pos); } }
+}
 app.addEventListener('change', async e => {
+  if (e.target.matches('[data-avance-orden]')) { S.avanceOrden = e.target.value; if (S.avanceTramos) pintarAvance(S.avanceTramos); return; }
   const el = e.target.closest('[data-cambio]');
   if (!el) return;
   const c = el.dataset.cambio;
