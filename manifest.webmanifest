@@ -1,6 +1,6 @@
 {
-  "name": "Mantenimiento General Franja de Servidumbre",
-  "short_name": "Mant. Franja",
+  "name": "Mantenimiento General CBA",
+  "short_name": "Mant. CBA",
   "description": "Órdenes de trabajo de las cuadrillas de líneas de alta tensión",
   "lang": "es-AR",
   "start_url": "./",
