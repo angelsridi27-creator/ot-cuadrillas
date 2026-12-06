@@ -1,6 +1,6 @@
 {
-  "name": "Mantenimiento General CBA",
-  "short_name": "Mant. CBA",
+  "name": "Portal de Mantenimiento · CBA",
+  "short_name": "Portal CBA",
   "description": "Órdenes de trabajo de las cuadrillas de líneas de alta tensión",
   "lang": "es-AR",
   "start_url": "./",

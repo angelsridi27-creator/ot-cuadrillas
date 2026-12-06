@@ -102,7 +102,7 @@ export async function generarPdfOT(ot, colores = COLORES_DEFECTO, opciones = {})
   const codigo = ot.codigoLinea || opciones.codigoLinea || '';
   const doc = await PDFDocument.create();
   doc.setTitle(`OT ${nro} - ${ot.linea}`);
-  doc.setCreator('Mantenimiento General CBA');
+  doc.setCreator('Portal de Mantenimiento · CBA');
   const fonts = {
     normal: await doc.embedFont(StandardFonts.Helvetica),
     bold: await doc.embedFont(StandardFonts.HelveticaBold),
