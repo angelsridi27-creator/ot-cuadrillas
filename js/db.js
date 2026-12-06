@@ -308,6 +308,19 @@ export async function adminUsuario(op, uid, clave) {
   return r;
 }
 
+// ---------------- Datos del portal que trae el Apps Script (solo lectura) ----------------
+
+/** portal/termografia, portal/vehiculos o portal/piquetes, en vivo. */
+export function escucharPortal(nombre, cb, onError) {
+  return onSnapshot(doc(db, 'portal', nombre), s => cb(s.exists() ? s.data() : null), onError);
+}
+
+/** Historial de una línea o E.T. (termo_hist) o de un vehículo (veh_hist). */
+export async function leerHistorial(coleccion, id) {
+  const s = await getDoc(doc(db, coleccion, id));
+  return s.exists() ? s.data() : null;
+}
+
 // ---------------- Poda peligrosa (supervisor) ----------------
 
 /** Tramos de la app de poda (solo se escucha mientras el supervisor tiene abierta la sección). */

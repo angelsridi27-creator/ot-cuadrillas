@@ -302,7 +302,8 @@ export const PERMISOS_PANEL = [
   { grupo: 'Cuadrillas', items: [['ots', 'OT emitidas'], ['emitir', 'Emitir OT'], ['privada', 'Poda privada'], ['mis', 'Vista cuadrilla']] },
   { grupo: 'Planillas', items: [['planillasAdmin', 'Administrar planillas (agregar, editar, borrar)']] },
   { grupo: 'Configuración', items: [['usuarios', 'Usuarios'], ['colores', 'Colores'], ['opciones', 'Opciones']] },
-  { grupo: 'Poda', items: [['peligrosa', 'Vanos peligrosos'], ['avance', 'Porcentaje de avance']] },
+  { grupo: 'Reclamos', items: [['mapa', 'Mapa de reclamos'], ['peligrosa', 'Poda peligrosa · Vanos peligrosos'], ['avance', 'Poda peligrosa · Porcentaje de avance'], ['termo', 'Puntos calientes']] },
+  { grupo: 'Vehículos', items: [['vehiculos', 'Vehículos']] },
   { grupo: 'Otros', items: [['appPoda', 'App de poda'], ['licencias', 'Tablero de licencias']] }
 ];
 
@@ -359,4 +360,63 @@ export function avancePorLinea(tramos) {
   }
   return Object.values(lineas).filter(l => l.total)
     .map(l => ({ ...l, pct: Math.round(l.cert / l.total * 100) }));
+}
+
+// ---------------- Termografía (puntos calientes) ----------------
+
+export const PRIORIDAD_TERMO = {
+  inmediato: { nombre: 'Man. inmediato', corto: 'Inmediato', color: '#C62828', fondo: '#FDECEC', orden: 3 },
+  programado: { nombre: 'Man. programado', corto: 'Programado', color: '#B45309', fondo: '#FFF3DC', orden: 2 },
+  preventivo: { nombre: 'Man. preventivo', corto: 'Preventivo', color: '#5F6B66', fondo: '#EEF1EF', orden: 1 },
+  '': { nombre: 'Sin prioridad', corto: 'Sin prioridad', color: '#5F6B66', fondo: '#EEF1EF', orden: 0 }
+};
+
+/** Días entre una fecha AAAA-MM-DD y hoy (null si no es fecha). */
+export function diasDesde(iso, hoy = new Date()) {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return Math.floor((new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate()) - d) / 86400000);
+}
+
+/** "hace 17 días" / "hace 1 año y 10 meses". */
+export function textoAntiguedad(dias) {
+  if (dias == null) return '';
+  if (dias <= 0) return 'hoy';
+  if (dias < 60) return `hace ${dias} día${dias === 1 ? '' : 's'}`;
+  const meses = Math.floor(dias / 30.44);
+  if (meses < 12) return `hace ${meses} meses`;
+  const a = Math.floor(meses / 12), m = meses % 12;
+  return `hace ${a} año${a === 1 ? '' : 's'}${m ? ` y ${m} mes${m === 1 ? '' : 'es'}` : ''}`;
+}
+
+/** Todos los puntos calientes pendientes, con su línea o E.T. */
+export function pendientesTermo(termo) {
+  const out = [];
+  for (const a of (termo && termo.activos) || []) for (const p of a.pend || []) out.push({ a, p, dias: diasDesde(p.f) });
+  return out;
+}
+
+// ---------------- Vehículos ----------------
+
+export const CATEGORIA_VEHICULO = {
+  operativo: { nombre: 'Operativo', color: '#1E7B4F', fondo: '#E3F3EA' },
+  no_operativo: { nombre: 'No operativo', color: '#C62828', fondo: '#FDECEC' },
+  turno: { nombre: 'Con turno / en espera', color: '#B45309', fondo: '#FFF3DC' },
+  baja: { nombre: 'Baja del sector', color: '#5F6B66', fondo: '#EEF1EF' },
+  sin_dato: { nombre: 'Sin dato', color: '#5F6B66', fondo: '#EEF1EF' }
+};
+
+/** Estado de la RTO a partir del texto de la planilla ("VENCE EN 21 DIAS", "VENCIDO EN 50 DIAS", "NO APTO"). */
+export function estadoRto(txt) {
+  const n = String(txt || '').toUpperCase();
+  const d = (n.match(/(\d+)\s*DIAS?/) || [])[1];
+  if (/NO\s*APTO/.test(n)) return { cat: 'no_apto', texto: 'No apto', color: '#C62828', fondo: '#FDECEC', orden: 3 };
+  if (/VENCID/.test(n)) return { cat: 'vencida', texto: `Vencida${d ? ` hace ${d} días` : ''}`, color: '#C62828', fondo: '#FDECEC', orden: 3, dias: Number(d) };
+  if (/VENCE/.test(n) && d != null) {
+    const dd = Number(d);
+    return dd <= 30 ? { cat: 'por_vencer', texto: `Vence en ${dd} días`, color: '#B45309', fondo: '#FFF3DC', orden: 2, dias: dd }
+      : { cat: 'vigente', texto: `Vence en ${dd} días`, color: '#1E7B4F', fondo: '#E3F3EA', orden: 1, dias: dd };
+  }
+  return { cat: '', texto: n ? txt : 'Sin dato', color: '#5F6B66', fondo: '#EEF1EF', orden: 0 };
 }
