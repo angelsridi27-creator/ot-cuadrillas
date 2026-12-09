@@ -149,6 +149,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--verde); }
 /* Panel del supervisor */
 .panel { display: flex; flex-wrap: wrap; min-height: 100vh; align-content: flex-start; align-items: stretch; }
 @media (max-width: 760px) { .panel { align-items: flex-start; } }
+@media (min-width: 761px) { .panel { align-content: stretch; } }
 .panel-nav { flex: 1 1 210px; max-width: 100%; background: var(--verde); color: #fff; padding: 22px 14px; display: flex; flex-direction: column; gap: 4px; }
 .panel-nav .marca-chica { color: #fff; opacity: .85; padding: 0 12px 14px; }
 .panel-nav a { color: #fff; text-decoration: none; padding: 11px 12px; border-radius: 10px; font-size: 15px; }
@@ -366,3 +367,40 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--verde); }
 .map-rombo i { transform: rotate(45deg) scale(.9); }
 .menu-sub { flex-basis: 100%; }
 @media (max-width: 700px) { .mapa-reclamos { height: 55vh; min-height: 340px; } .mapa-panel { max-height: none; } }
+
+/* ---------- Recordatorios ---------- */
+.globo { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; margin-left: 8px; border-radius: 10px; background: #E02424; color: #fff; font-size: 12px; font-weight: 700; line-height: 1; box-shadow: 0 0 0 2px rgba(255,255,255,.9); vertical-align: middle; }
+.globo[hidden] { display: none; }
+.btn-icono.campana { position: relative; }
+.btn-icono.campana .globo { position: absolute; top: -4px; right: -6px; margin: 0; min-width: 18px; height: 18px; font-size: 11px; padding: 0 5px; }
+.rec-pagina { display: flex; flex-direction: column; gap: 16px; max-width: 760px; }
+.rec-form { display: flex; flex-direction: column; gap: 10px; }
+.rec-form-titulo { font-size: 15px; }
+.rec-form input[name=texto] { font-size: 16px; }
+.rec-form-fila { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
+.rec-form-fila label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
+.rec-form textarea { resize: vertical; min-height: 44px; font: inherit; }
+.rec-form-botones { display: flex; justify-content: flex-end; gap: 8px; }
+.rec-grupo h2, .rec-grupo summary { font-size: 14px; text-transform: uppercase; letter-spacing: .04em; margin: 0 0 8px; color: var(--gris, #5F6B66); cursor: default; }
+.rec-grupo summary { cursor: pointer; }
+.rec-grupo h2 span, .rec-grupo summary span { font-weight: 600; margin-left: 4px; }
+.rec-g-vencido h2 { color: #C62828; }
+.rec-grupo ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.rec-item { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 12px; align-items: start; background: #fff; border: 1px solid var(--borde, #DDE3E0); border-left: 4px solid #B8C2BD; border-radius: 12px; padding: 12px 14px; }
+.rec-vencido { border-left-color: #E02424; background: #FFF7F7; }
+.rec-hoy { border-left-color: #E07B00; }
+.rec-proximo { border-left-color: var(--verde, #0B5D44); }
+.rec-hecho { opacity: .6; }
+.rec-hecho .rec-cuerpo strong { text-decoration: line-through; }
+.rec-editando { display: block; }
+.rec-check { width: 30px; height: 30px; border-radius: 50%; border: 2px solid #9AA6A0; background: #fff; display: grid; place-items: center; cursor: pointer; color: #fff; padding: 0; }
+.rec-check[aria-pressed=true] { background: var(--verde, #0B5D44); border-color: var(--verde, #0B5D44); }
+.rec-check svg { width: 18px; height: 18px; }
+.rec-cuerpo { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.rec-cuerpo strong { font-size: 15px; overflow-wrap: anywhere; }
+.rec-fecha { font-size: 13px; color: var(--gris, #5F6B66); }
+.rec-vencido .rec-fecha { color: #C62828; font-weight: 600; }
+.rec-nota { margin: 2px 0 0; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rec-acciones { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.rec-acciones .enlace { font-size: 13px; }
+@media (max-width: 560px) { .rec-item { grid-template-columns: 34px minmax(0, 1fr); } .rec-acciones { grid-column: 2; flex-direction: row; justify-content: flex-start; gap: 16px; } .rec-form-fila { grid-template-columns: 1fr 1fr; } }
