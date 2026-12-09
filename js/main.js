@@ -6,7 +6,8 @@ import {
   COLORES_DEFECTO, secuenciaDeNro, estadoMarca, MOTIVOS_PROCESO, privadoDe, activarPrivados,
   textoPiquete, excluidoDeOT, codigoDeLinea, textoRelevamiento, resumenPrivados, fechaRelevISO,
   PODA_PELIGROSA, podaPeligrosaDe, PERMISOS_PANEL, puedeVer, puedeVerPlanilla, ESTADOS_PODA, avancePorLinea,
-  PRIORIDAD_TERMO, diasDesde, textoAntiguedad, pendientesTermo, CATEGORIA_VEHICULO, estadoRto
+  PRIORIDAD_TERMO, diasDesde, textoAntiguedad, pendientesTermo, CATEGORIA_VEHICULO, estadoRto,
+  estadoRecordatorio, alertasRecordatorios, textoFechaRecordatorio, ordenarRecordatorios
 } from './logica.js';
 import * as mapaMod from './mapa.js';
 import { VERSION_APP, NRO_OT_PDF, URL_APP_PODA, URL_TABLERO_LICENCIAS, CORREO_ADMIN, TITULO_APP, FIRMA } from './config.js';
@@ -16,7 +17,8 @@ import { VERSION_APP, NRO_OT_PDF, URL_APP_PODA, URL_TABLERO_LICENCIAS, CORREO_AD
 const S = {
   user: null, perfil: null, config: { colores: COLORES_DEFECTO, ultimaSecuencia: 0, codigosLinea: {}, codigosOT: {}, tachadoPodaPrivada: true },
   subs: [], filtro: 'todos', seleccion: null, ot: null, otMeta: null,
-  reclamos: null, lineaElegida: '', usuarios: null, instalar: null
+  reclamos: null, lineaElegida: '', usuarios: null, instalar: null,
+  rec: [], recEditando: null
 };
 const app = document.getElementById('app');
 
@@ -78,6 +80,7 @@ const icono = {
   salir: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>',
   sinSenal: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.8a15 15 0 0 1 4.2-2.6M22 8.8a15 15 0 0 0-9.6-3.6M5 12.6a10 10 0 0 1 3-1.8M19 12.6a10 10 0 0 0-4.3-2.2M8.5 16.4a5 5 0 0 1 7 0M12 20h.01M3 3l18 18"/></svg>',
   bandera: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5" /></svg>',
+  campana: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg>',
   ok: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>'
 };
 
@@ -124,6 +127,7 @@ function enrutar() {
   if (S.perfil.rol === 'inspector') return vistaInspector();
   const r = ruta();
   if (r.a === 'ot' && r.b) return r.c === 'cierre' ? vistaCierre(r.b) : vistaOt(r.b);
+  if (r.a === 'rec') return vistaRecordatorios();
   if (r.a === 'sup' && esSup()) return vistaSupervisor(r.b || primeraSeccion(), r.c ? decodeURIComponent(r.c) : '');
   if (esSup() && r.a === '') return navegar('#/sup/' + primeraSeccion());
   if (esSup() && r.a === 'mis' && !puede('mis')) return navegar('#/sup/' + primeraSeccion());
@@ -131,6 +135,8 @@ function enrutar() {
 }
 
 window.addEventListener('hashchange', enrutar);
+// Recordar si la lista de recordatorios hechos quedó abierta
+app.addEventListener('toggle', e => { if (e.target.matches && e.target.matches('[data-rec-hechos]')) S.recVerHechos = e.target.open; }, true);
 
 window.addEventListener('online', () => refrescarAvisos());
 window.addEventListener('offline', () => refrescarAvisos());
@@ -221,7 +227,7 @@ function vistaMisOts() {
       ${encabezado({
         titulo: 'Mis órdenes de trabajo',
         sub: p.cuadrilla ? `${p.cuadrilla} · ${p.nombre || ''}` : (p.nombre || ''),
-        extra: `${esSup() ? '<a class="btn-icono texto" href="#/sup/ots">Panel</a>' : ''}<button class="btn-icono" data-accion="salir" aria-label="Salir">${icono.salir}</button>`
+        extra: `${esSup() ? '<a class="btn-icono texto" href="#/sup/ots">Panel</a>' : ''}${botonCampana()}<button class="btn-icono" data-accion="salir" aria-label="Salir">${icono.salir}</button>`
       })}
       <div data-avisos>${avisoConexion()}${avisoInstalar()}</div>
       <main class="scroll contenido">
@@ -480,6 +486,7 @@ function vistaSupervisor(seccion, id = '') {
   if (seccion === 'ots' && !puede('ots') && primeraSeccion() !== 'sin-acceso') return navegar('#/sup/' + primeraSeccion());
   // Menú agrupado: Cuadrillas y Configuración se despliegan; el resto queda suelto
   const grupos = [
+    { id: 'recordatorios', solo: ['recordatorios', `Recordatorios${globoRec()}`], items: [] },
     { id: 'cuadrillas', titulo: 'Cuadrillas', items: [
       ...(puede('ots') ? [['ots', 'OT emitidas']] : []), ...(puede('emitir') ? [['emitir', 'Emitir OT']] : []),
       ...(S.config.tachadoPodaPrivada && puede('privada') ? [['privada', `Poda privada${S.nRevisar ? ' · ' + S.nRevisar : ''}`]] : []),
@@ -527,6 +534,7 @@ function vistaSupervisor(seccion, id = '') {
       ? 'Tu usuario todavía no tiene ninguna sección del panel habilitada.'
       : 'Tu usuario no tiene acceso a esta sección.'} Pedile al administrador que lo revise.</span></div>`);
   }
+  if (seccion === 'recordatorios') return supRecordatorios();
   if (seccion === 'emitir') return supEmitir();
   if (seccion === 'usuarios') return supUsuarios();
   if (seccion === 'colores') return supColores();
@@ -910,6 +918,104 @@ function panelMapaResumen() {
     ${sinLinea.length ? `<details class="mapa-sin"><summary>${sinLinea.length} reclamo${sinLinea.length === 1 ? '' : 's'} de líneas que no están en el mapa</summary><ul class="mapa-lista">${sinLinea.map(r => `<li class="chico"><strong>${esc(r.et || r.linea)}</strong><br>${esc(r.titulo)}</li>`).join('')}</ul></details>` : ''}`;
 }
 
+
+// ---------------- Recordatorios personales ----------------
+// Cada usuario ve y maneja solo los suyos. El globito rojo cuenta los vencidos y los de hoy.
+
+const globoRec = () => { const n = alertasRecordatorios(S.rec); return `<span class="globo" data-globo-rec ${n ? '' : 'hidden'}>${n}</span>`; };
+const botonCampana = () => `<a class="btn-icono campana" href="#/rec" aria-label="Recordatorios">${icono.campana}${globoRec()}</a>`;
+
+function actualizarGlobos() {
+  const n = alertasRecordatorios(S.rec);
+  document.querySelectorAll('[data-globo-rec]').forEach(g => { g.textContent = n; g.hidden = !n; });
+  // Número en el ícono de la app instalada (en los teléfonos y computadoras que lo permiten)
+  try { if ('setAppBadge' in navigator) { n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } } catch (_) { /* no disponible */ }
+}
+
+function formRecordatorio(r = null) {
+  const id = r ? r.id : '';
+  return `
+  <form class="rec-form ${r ? 'rec-form-editar' : 'tarjeta'}" data-form="${r ? 'rec-editar' : 'rec-nuevo'}" ${id ? `data-id="${esc(id)}"` : ''} novalidate>
+    ${r ? '' : '<strong class="rec-form-titulo">Nuevo recordatorio</strong>'}
+    <input name="texto" maxlength="200" required placeholder="¿Qué tenés que recordar?" value="${esc(r ? r.texto : '')}" aria-label="Recordatorio">
+    <div class="rec-form-fila">
+      <label>Fecha<input type="date" name="fecha" required value="${esc(r ? r.fecha : hoyISO())}"></label>
+      <label>Hora <span class="gris">(opcional)</span><input type="time" name="hora" value="${esc(r ? r.hora || '' : '')}"></label>
+    </div>
+    <textarea name="nota" maxlength="1000" rows="2" placeholder="Nota (opcional)" aria-label="Nota">${esc(r ? r.nota || '' : '')}</textarea>
+    <div class="rec-form-botones">
+      ${r ? '<button type="button" class="btn" data-accion="rec-cancelar">Cancelar</button>' : ''}
+      <button type="submit" class="btn btn-primario">${r ? 'Guardar' : 'Agregar'}</button>
+    </div>
+  </form>`;
+}
+
+function itemRecordatorio(r, ahora) {
+  if (S.recEditando === r.id) return `<li class="rec-item rec-editando">${formRecordatorio(r)}</li>`;
+  const e = estadoRecordatorio(r, ahora);
+  return `
+  <li class="rec-item rec-${e}">
+    <button class="rec-check" data-accion="rec-hecho" data-id="${esc(r.id)}" aria-pressed="${r.hecho ? 'true' : 'false'}" aria-label="${r.hecho ? 'Marcar como pendiente' : 'Marcar como hecho'}">${r.hecho ? icono.ok : ''}</button>
+    <div class="rec-cuerpo">
+      <strong>${esc(r.texto)}</strong>
+      <span class="rec-fecha">${e === 'vencido' ? 'Vencido · ' : ''}${esc(textoFechaRecordatorio(r, ahora))}</span>
+      ${r.nota ? `<p class="rec-nota">${esc(r.nota)}</p>` : ''}
+    </div>
+    <div class="rec-acciones">
+      <button class="enlace" data-accion="rec-editar" data-id="${esc(r.id)}">Editar</button>
+      <button class="enlace texto-rojo" data-accion="rec-borrar" data-id="${esc(r.id)}">Borrar</button>
+    </div>
+  </li>`;
+}
+
+function listaRecordatorios() {
+  const ahora = new Date();
+  const lista = (S.rec || []).slice().sort(ordenarRecordatorios);
+  const de = e => lista.filter(r => estadoRecordatorio(r, ahora) === e);
+  const hechos = de('hecho').sort((a, b) => (b.hechoEn || '').localeCompare(a.hechoEn || '')).slice(0, 30);
+  const grupo = (titulo, items, clase) => items.length ? `<section class="rec-grupo ${clase}"><h2>${titulo} <span>${items.length}</span></h2><ul>${items.map(r => itemRecordatorio(r, ahora)).join('')}</ul></section>` : '';
+  const pendientes = de('vencido').length + de('hoy').length + de('proximo').length;
+  return `
+    ${!pendientes ? '<div class="vacio"><strong>No tenés recordatorios pendientes</strong><span>Agregá uno arriba: te va a aparecer un aviso rojo cuando llegue el día.</span></div>' : ''}
+    ${grupo('Vencidos', de('vencido').reverse(), 'rec-g-vencido')}
+    ${grupo('Hoy', de('hoy'), 'rec-g-hoy')}
+    ${grupo('Próximos', de('proximo'), 'rec-g-proximo')}
+    ${hechos.length ? `<details class="rec-grupo rec-g-hecho" ${S.recVerHechos ? 'open' : ''} data-rec-hechos><summary>Hechos <span>${de('hecho').length}</span></summary><ul>${hechos.map(r => itemRecordatorio(r, ahora)).join('')}</ul></details>` : ''}`;
+}
+
+/** Vuelve a dibujar solo la lista (el formulario de arriba no se toca, así no se pierde lo que se está escribiendo). */
+function pintarRecordatorios() {
+  const l = document.querySelector('[data-rec-lista]');
+  if (l) l.innerHTML = listaRecordatorios();
+}
+
+function supRecordatorios() {
+  S.recEditando = null;
+  panelMain(`
+    <div class="panel-cab"><div><h1>Recordatorios</h1><p class="gris">Son personales: solo los ves vos.</p></div></div>
+    <div class="rec-pagina">${formRecordatorio()}<div data-rec-lista>${listaRecordatorios()}</div></div>`);
+}
+
+function vistaRecordatorios() {
+  S.recEditando = null;
+  render(`
+  <div class="pantalla">
+    <div class="firma-barra">${FIRMA}</div>
+    ${encabezado({ titulo: 'Recordatorios', sub: 'Solo los ves vos', volver: esSup() && !puede('mis') ? '#/sup/recordatorios' : '#/mis' })}
+    <main class="scroll contenido rec-pagina">${formRecordatorio()}<div data-rec-lista>${listaRecordatorios()}</div></main>
+  </div>`);
+}
+
+function iniciarRecordatorios(uid) {
+  if (S.recSub) { S.recSub(); S.recSub = null; }
+  S.rec = [];
+  if (!uid) return actualizarGlobos();
+  S.recSub = db.escucharRecordatorios(uid, lista => { S.rec = lista; actualizarGlobos(); pintarRecordatorios(); },
+    err => console.warn('recordatorios', err));
+  // Al pasar la hora o el día, un recordatorio "próximo" pasa a "hoy" o "vencido"
+  if (!S.recReloj) S.recReloj = setInterval(() => { actualizarGlobos(); if (!document.querySelector('.rec-editando, .rec-form :focus')) pintarRecordatorios(); }, 60000);
+}
+
 // Poda peligrosa de todas las zonas, leída de la app de poda (solo lectura)
 function supPeligrosa() {
   const pintar = tramos => {
@@ -1279,7 +1385,23 @@ app.addEventListener('click', async e => {
       .catch(err => toast('No se pudo guardar: ' + err.message, 'error'));
     return;
   }
-  if (acc === 'salir') { limpiarSubs(); await db.salir(); location.hash = '#/'; return; }
+  if (acc === 'salir') { limpiarSubs(); iniciarRecordatorios(null); await db.salir(); location.hash = '#/'; return; }
+  if (acc === 'rec-hecho') {
+    const r = S.rec.find(x => x.id === el.dataset.id); if (!r) return;
+    const hecho = !r.hecho;
+    r.hecho = hecho; actualizarGlobos(); pintarRecordatorios();
+    db.guardarRecordatorio(S.user.uid, r.id, { hecho, hechoEn: hecho ? new Date().toISOString() : '' }).catch(err => toast('No se pudo guardar: ' + err.message, 'error'));
+    return;
+  }
+  if (acc === 'rec-editar') { S.recEditando = el.dataset.id; pintarRecordatorios(); const i = document.querySelector('.rec-editando input[name=texto]'); if (i) i.focus(); return; }
+  if (acc === 'rec-cancelar') { S.recEditando = null; pintarRecordatorios(); return; }
+  if (acc === 'rec-borrar') {
+    const r = S.rec.find(x => x.id === el.dataset.id); if (!r) return;
+    if (!confirm(`¿Borrar el recordatorio "${r.texto}"?`)) return;
+    S.rec = S.rec.filter(x => x.id !== r.id); actualizarGlobos(); pintarRecordatorios();
+    db.borrarRecordatorio(S.user.uid, r.id).catch(err => toast('No se pudo borrar: ' + err.message, 'error'));
+    return;
+  }
   if (acc === 'instalar' && S.instalar) { S.instalar.prompt(); S.instalar = null; refrescarAvisos(); return; }
   if (acc === 'filtro') { S.filtro = el.dataset.valor; conservarScroll(pintarOt); return; }
   if (acc === 'abrir') { S.seleccion = el.dataset.rid; S.modoProceso = false; conservarScroll(pintarOt); return; }
@@ -1462,6 +1584,18 @@ app.addEventListener('submit', async e => {
   const boton = f.querySelector('[type="submit"]');
   const ocupado = v => { if (boton) { boton.disabled = v; } };
 
+  if (f.dataset.form === 'rec-nuevo' || f.dataset.form === 'rec-editar') {
+    const texto = String(d.texto || '').trim();
+    if (!texto) { toast('Escribí qué tenés que recordar.', 'error'); f.querySelector('[name=texto]').focus(); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.fecha || '')) { toast('Elegí una fecha.', 'error'); return; }
+    const datos = { texto: texto.slice(0, 200), fecha: d.fecha, hora: d.hora || '', nota: String(d.nota || '').trim().slice(0, 1000) };
+    const id = f.dataset.form === 'rec-editar' ? f.dataset.id : '';
+    if (!id) Object.assign(datos, { hecho: false, hechoEn: '' });
+    db.guardarRecordatorio(S.user.uid, id, datos).catch(err => toast('No se pudo guardar: ' + err.message, 'error'));
+    if (id) { S.recEditando = null; pintarRecordatorios(); }
+    else { f.reset(); f.querySelector('[name=fecha]').value = hoyISO(); toast('Recordatorio agregado'); }
+    return;
+  }
   if (f.dataset.form === 'login') {
     if (!d.usuario || !d.clave) return vistaLogin('Completá usuario y contraseña.');
     ocupado(true);
@@ -1587,7 +1721,7 @@ let revisarSub = null;
 db.alCambiarSesion(async user => {
   S.user = user;
   if (configSub) { configSub(); configSub = null; }
-  if (!user) { S.perfil = null; return enrutar(); }
+  if (!user) { S.perfil = null; iniciarRecordatorios(null); return enrutar(); }
   vistaCargando('Cargando tu usuario…');
   S.perfil = await db.obtenerPerfil(user);
   // Permisos y estado del propio usuario en vivo: si el administrador los cambia, se aplican al instante
@@ -1600,6 +1734,7 @@ db.alCambiarSesion(async user => {
       if (JSON.stringify([S.perfil.permisos || {}, S.perfil.activo, S.perfil.rol]) !== antes) enrutar();
     });
   }
+  iniciarRecordatorios(S.perfil && S.perfil.rol !== 'inspector' ? user.uid : null);
   if (revisarSub) { revisarSub(); revisarSub = null; }
   if (esSup()) {
     revisarSub = db.contarRevisar(n => {

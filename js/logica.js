@@ -420,3 +420,41 @@ export function estadoRto(txt) {
   }
   return { cat: '', texto: n ? txt : 'Sin dato', color: '#5F6B66', fondo: '#EEF1EF', orden: 0 };
 }
+
+// ---------------- Recordatorios personales ----------------
+
+/** vencido | hoy | proximo | hecho (un recordatorio de hoy con la hora ya pasada cuenta como vencido). */
+export function estadoRecordatorio(r, ahora = new Date()) {
+  if (r.hecho) return 'hecho';
+  const hoy = hoyISO(ahora);
+  if (!r.fecha || r.fecha < hoy) return 'vencido';
+  if (r.fecha > hoy) return 'proximo';
+  return r.hora && r.hora < horaLocal(ahora) ? 'vencido' : 'hoy';
+}
+
+/** Cantidad para el globito rojo: vencidos + los de hoy. */
+export function alertasRecordatorios(lista, ahora = new Date()) {
+  return (lista || []).filter(r => { const e = estadoRecordatorio(r, ahora); return e === 'vencido' || e === 'hoy'; }).length;
+}
+
+/** "Hoy", "Mañana", "Ayer" o "vie 12/12/2026", con la hora si tiene. */
+export function textoFechaRecordatorio(r, ahora = new Date()) {
+  if (!r.fecha) return 'Sin fecha';
+  const hoy = hoyISO(ahora);
+  const dia = n => hoyISO(new Date(ahora.getTime() + n * 86400000));
+  let t;
+  if (r.fecha === hoy) t = 'Hoy';
+  else if (r.fecha === dia(1)) t = 'Mañana';
+  else if (r.fecha === dia(-1)) t = 'Ayer';
+  else {
+    const [y, m, d] = r.fecha.split('-').map(Number);
+    const sem = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][new Date(Date.UTC(y, m - 1, d, 12)).getUTCDay()];
+    t = `${sem} ${fechaAR(r.fecha)}`;
+  }
+  return r.hora ? `${t} · ${r.hora} h` : t;
+}
+
+/** Ordena para la lista: por fecha y hora (los sin hora primero en su día). */
+export function ordenarRecordatorios(a, b) {
+  return (a.fecha || '').localeCompare(b.fecha || '') || (a.hora || '').localeCompare(b.hora || '') || (a.texto || '').localeCompare(b.texto || '');
+}

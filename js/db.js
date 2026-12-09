@@ -7,7 +7,7 @@ import {
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
   doc, getDoc, getDocs, setDoc, updateDoc, onSnapshot, collection, query, where,
-  writeBatch, serverTimestamp, deleteField
+  writeBatch, serverTimestamp, deleteField, deleteDoc
 } from 'firebase/firestore';
 import { firebaseConfig, CORREO_ADMIN, DOMINIO_USUARIOS, URL_ADMIN_USUARIOS } from './config.js';
 import { COLORES_DEFECTO, categoriaOT, textoInicialOT, compararPiquetes, hoyISO, horaLocal, fechaAR, formatoNroOT, ESTADO_PRIVADO, textoPiquete } from './logica.js';
@@ -382,4 +382,24 @@ export function descartarRevisar(rev, perfil) {
 /** Cantidad de casos para revisar (para el menú del panel). */
 export function contarRevisar(cb) {
   return onSnapshot(query(collection(db, 'poda_revisar'), where('estado', '==', 'pendiente')), s => cb(s.size), () => cb(0));
+}
+
+// ---------------- Recordatorios personales (usuarios/{uid}/recordatorios) ----------------
+
+/** Mis recordatorios en vivo. Cada usuario solo puede leer los suyos (reglas de Firebase). */
+export function escucharRecordatorios(uid, cb, onError) {
+  return onSnapshot(collection(db, 'usuarios', uid, 'recordatorios'),
+    s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), onError || (() => {}));
+}
+
+/** Crea (sin id) o modifica un recordatorio. Funciona sin señal: se envía al volver la conexión. */
+export function guardarRecordatorio(uid, id, datos) {
+  const col = collection(db, 'usuarios', uid, 'recordatorios');
+  const ref = id ? doc(col, id) : doc(col);
+  const extra = id ? {} : { creado: serverTimestamp() };
+  return setDoc(ref, { ...datos, ...extra, actualizado: serverTimestamp() }, { merge: true });
+}
+
+export function borrarRecordatorio(uid, id) {
+  return deleteDoc(doc(db, 'usuarios', uid, 'recordatorios', id));
 }
