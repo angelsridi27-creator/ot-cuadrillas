@@ -404,3 +404,26 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--verde); }
 .rec-acciones { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .rec-acciones .enlace { font-size: 13px; }
 @media (max-width: 560px) { .rec-item { grid-template-columns: 34px minmax(0, 1fr); } .rec-acciones { grid-column: 2; flex-direction: row; justify-content: flex-start; gap: 16px; } .rec-form-fila { grid-template-columns: 1fr 1fr; } }
+
+/* ---------- Herramientas y pañol ---------- */
+.texto-naranja { color: #B45309; }
+.tabla .num { text-align: right; white-space: nowrap; }
+.fila-alerta td { background: #FFF7F7; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.segmentado { display: inline-flex; border: 1px solid var(--borde, #DDE3E0); border-radius: 10px; overflow: hidden; background: #fff; }
+.segmentado button { border: 0; background: none; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; color: var(--tinta); }
+.segmentado button.activo { background: var(--verde, #0B5D44); color: #fff; }
+.cargo-grilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.cargo-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--borde, #DDE3E0); border-radius: 10px; color: var(--tinta); text-decoration: none; background: #fff; }
+.cargo-item:hover { background: #F6F8F7; }
+.cargo-item b { font-size: 18px; font-variant-numeric: tabular-nums; color: var(--verde, #0B5D44); }
+.cargo-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.cargo-lista li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cargo-lista a { color: var(--tinta); text-decoration: none; }
+.cargo-lista a:hover { text-decoration: underline; }
+.rh-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.rh-item { background: #fff; border: 1px solid var(--borde, #DDE3E0); border-radius: 12px; padding: 10px 14px; display: flex; flex-direction: column; gap: 4px; }
+.rh-cab { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.rh-arts { margin: 2px 0; padding-left: 18px; font-size: 14px; }
+.rh-arts li { margin: 2px 0; }
+.rh-arts .chip-portal { text-decoration: none; margin-left: 4px; }
