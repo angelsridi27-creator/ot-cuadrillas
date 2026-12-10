@@ -556,3 +556,15 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--verde); }
 .chip-portal { padding: 1px 7px; }
 :root[data-tema="oscuro"] .chip-portal, :root[data-tema="oscuro"] .rem-aviso { border-color: color-mix(in srgb, var(--c, #9BAAA3) 60%, #fff); }
 :root[data-tema="oscuro"] .estado { border-color: #6B7A73; }
+
+/* Filas y avisos con fondo de color fijo: en modo oscuro se oscurecen (1.17.3) */
+.tabla tbody tr.fila-alerta td { background: #FFF1F0; }
+.tabla tbody tr.fila-alerta td:first-child { box-shadow: inset 3px 0 0 #E02424; }
+:root[data-tema="oscuro"] .tabla tbody tr.fila-alerta td { background: #351A19; }
+:root[data-tema="oscuro"] .tabla tbody tr.fila-alerta.fila-click:hover td { background: #47201E; }
+:root[data-tema="oscuro"] .rec-vencido { background: #2C1716; }
+:root[data-tema="oscuro"] .texto-ot { background: #2E2A17 !important; }
+:root[data-tema="oscuro"] .aviso-proceso { background: #33200F; border-color: #8A5226; color: #F5C9A0; }
+:root[data-tema="oscuro"] .li-proceso { background: #33200F !important; }
+:root[data-tema="oscuro"] .etiqueta-proceso { background: #33200F; color: #F5C9A0; }
+:root[data-tema="oscuro"] .etiqueta-limitado { background: #33290F; color: #F2D795; }
