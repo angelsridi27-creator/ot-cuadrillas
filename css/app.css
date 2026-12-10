@@ -437,3 +437,38 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--verde); }
 .hub-flecha { position: absolute; right: 16px; top: 16px; font-size: 20px; color: var(--verde); }
 .hub-tarjeta:hover, .hub-tarjeta:focus-visible { border-color: var(--verde); box-shadow: 0 4px 14px rgba(0,0,0,.08); transform: translateY(-1px); }
 @media (max-width: 560px) { .hub-grilla { grid-template-columns: minmax(0, 1fr); } .hub-tarjeta { min-height: 0; } }
+
+/* Remitos del portal (1.16.0) */
+.rem-form { display: flex; flex-direction: column; gap: 14px; max-width: 980px; }
+.rem-form label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 600; }
+.rem-form input, .rem-form select, .rem-form textarea { font: inherit; font-weight: 400; }
+.rem-tipos { flex-wrap: wrap; }
+.rem-fecha { max-width: 220px; }
+.rem-campos { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 14px; }
+.rem-mas summary { cursor: pointer; color: var(--verde); font-size: 14px; padding: 4px 0; }
+.rem-mas[open] summary { margin-bottom: 8px; }
+.rem-buscar input { width: 100%; font-size: 16px; }
+.rem-res { list-style: none; margin: 0; padding: 0; border: 1px solid var(--borde); border-radius: 12px; overflow: hidden; }
+.rem-res li + li { border-top: 1px solid var(--borde); }
+.rem-res button { width: 100%; display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; gap: 10px; align-items: center; text-align: left; background: #fff; border: 0; padding: 9px 12px; font: inherit; cursor: pointer; }
+.rem-res button:hover:not(:disabled) { background: #F1F7F3; }
+.rem-res button:disabled { opacity: .45; cursor: not-allowed; }
+.rem-res i { font-style: normal; font-size: 12px; color: var(--gris, #5F6B66); }
+.rem-items td { vertical-align: top; }
+.rem-items input { width: 100%; min-width: 0; }
+.rem-cant { width: 90px; }
+.rem-avisos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.rem-aviso { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #FFF3DC; color: #8A4B00; }
+.rem-aviso.bloquea { background: #FDECEC; color: #B42318; font-weight: 600; }
+.rem-pie { flex-direction: row; justify-content: space-between; align-items: center; gap: 16px; position: sticky; bottom: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.08); }
+.rem-pie > div { display: flex; flex-direction: column; gap: 2px; }
+.rem-faltan { margin: 0; padding-left: 18px; color: #B42318; font-size: 14px; }
+.rem-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.rem-lista a { display: flex; flex-direction: column; gap: 3px; background: #fff; border: 1px solid var(--borde); border-radius: 14px; padding: 12px 14px; color: inherit; text-decoration: none; }
+.rem-lista a:hover { border-color: var(--verde); }
+.rem-l-cab { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.rem-acciones { display: flex; gap: 8px; flex-wrap: wrap; }
+.rem-copias { margin: 0; padding-left: 18px; font-size: 13px; }
+.rem-anular textarea { width: 100%; font: inherit; }
+.aviso-portal { background: #FFF3DC; border: 1px solid #F3D19C; color: #6B3D00; border-radius: 12px; padding: 10px 14px; margin: 0; }
+@media (max-width: 560px) { .rem-pie { flex-direction: column; align-items: stretch; } .rem-res button { grid-template-columns: 84px minmax(0, 1fr); } .rem-res i { display: none; } }
