@@ -403,3 +403,44 @@ export function guardarRecordatorio(uid, id, datos) {
 export function borrarRecordatorio(uid, id) {
   return deleteDoc(doc(db, 'usuarios', uid, 'recordatorios', id));
 }
+
+// ---------------- Herramientas y pañol (los escribe el Apps Script InventarioDatos.gs) ----------------
+
+export function escucharInv(nombre, cb, onError) {
+  return onSnapshot(doc(db, 'inv', nombre), s => cb(s.exists() ? s.data() : null), onError || (() => {}));
+}
+
+/** Todas las herramientas: inv/resumen dice en cuántas partes está la lista (inv/equipos_0, _1, …). */
+export function escucharEquipos(cb, onError) {
+  let subs = [], partes = [];
+  const cerrar = () => { subs.forEach(u => u()); subs = []; };
+  const r = onSnapshot(doc(db, 'inv', 'resumen'), s => {
+    const res = s.exists() ? s.data() : null;
+    cerrar();
+    if (!res) return cb(null, null);
+    partes = new Array(res.partes || 1).fill(null);
+    partes.forEach((_, i) => subs.push(onSnapshot(doc(db, 'inv', 'equipos_' + i), d => {
+      partes[i] = d.exists() ? (d.data().lista || []) : [];
+      if (partes.every(p => p)) cb(partes.flat(), res);
+    }, onError || (() => {}))));
+  }, onError || (() => {}));
+  return () => { r(); cerrar(); };
+}
+
+/** Remitos históricos (de la planilla vieja de remitos), un documento por año. */
+export function escucharRemitosHist(cb, onError) {
+  return onSnapshot(collection(db, 'remitos_hist'),
+    s => cb(s.docs.flatMap(d => (d.data().remitos || []).map(r => ({ ...r, anio: d.id })))), onError || (() => {}));
+}
+
+/** Solo el administrador: reemplaza el historial con el archivo generado desde la planilla de remitos. */
+export async function importarRemitosHist(remitos) {
+  const porAnio = {};
+  remitos.forEach(r => { const a = (r.f || '').slice(0, 4) || 'sin-fecha'; (porAnio[a] = porAnio[a] || []).push(r); });
+  const actuales = await getDocs(collection(db, 'remitos_hist'));
+  const b = writeBatch(db);
+  actuales.docs.forEach(d => { if (!porAnio[d.id]) b.delete(d.ref); });
+  Object.entries(porAnio).forEach(([a, lista]) => b.set(doc(db, 'remitos_hist', a), { remitos: lista, importado: serverTimestamp() }));
+  await b.commit();
+  return Object.keys(porAnio).length;
+}

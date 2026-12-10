@@ -304,6 +304,7 @@ export const PERMISOS_PANEL = [
   { grupo: 'Configuración', items: [['usuarios', 'Usuarios'], ['colores', 'Colores'], ['opciones', 'Opciones']] },
   { grupo: 'Reclamos', items: [['mapa', 'Mapa de reclamos'], ['peligrosa', 'Poda peligrosa · Vanos peligrosos'], ['avance', 'Poda peligrosa · Porcentaje de avance'], ['termo', 'Puntos calientes']] },
   { grupo: 'Vehículos', items: [['vehiculos', 'Vehículos']] },
+  { grupo: 'Herramientas y pañol', items: [['inventario', 'Inventario (herramientas, a cargo de, afuera)'], ['pertigas', 'Pértigas'], ['panol', 'Stock del pañol'], ['remitosHist', 'Remitos históricos']] },
   { grupo: 'Otros', items: [['appPoda', 'App de poda'], ['licencias', 'Tablero de licencias']] }
 ];
 
@@ -457,4 +458,39 @@ export function textoFechaRecordatorio(r, ahora = new Date()) {
 /** Ordena para la lista: por fecha y hora (los sin hora primero en su día). */
 export function ordenarRecordatorios(a, b) {
   return (a.fecha || '').localeCompare(b.fecha || '') || (a.hora || '').localeCompare(b.hora || '') || (a.texto || '').localeCompare(b.texto || '');
+}
+
+// ---------------- Herramientas, pértigas y pañol ----------------
+
+export const ESTADO_HTA = {
+  'OPERATIVO': { color: '#1E7B4F', fondo: '#E3F3EA' },
+  'A REPARAR': { color: '#B45309', fondo: '#FFF3DC' },
+  'EN REPARACION': { color: '#C2410C', fondo: '#FFEDD5' },
+  'EN LABORATORIO': { color: '#1D4ED8', fondo: '#DBEAFE' },
+  'P/ENSAYAR': { color: '#6D28D9', fondo: '#EDE9FE' },
+  'BAJA': { color: '#5F6B66', fondo: '#EEF1EF' }
+};
+export const estiloEstadoHta = e => ESTADO_HTA[String(e || '').toUpperCase()] || { color: '#5F6B66', fondo: '#EEF1EF' };
+
+/** La herramienta no está en un depósito o persona de RAT (taller, laboratorio, Seguridad…) o espera reparación. */
+export function htaAfuera(h) {
+  const e = String(h.e || '').toUpperCase();
+  if (e === 'BAJA') return false;
+  return !/^(RAT\s*-|Dpto\.? Redes)/i.test(h.u || "") || ["A REPARAR", "EN REPARACION", "EN LABORATORIO", "P/ENSAYAR"].includes(e);
+}
+
+/** Vencimiento del ensayo de una pértiga: vencida | por_vencer (30 días) | vigente | sin_ensayo. */
+export function estadoEnsayo(vto, hoy = hoyISO()) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(vto || '')) return { cat: 'sin_ensayo', texto: vto && vto !== '-' ? vto : 'Sin ensayo', color: '#5F6B66', fondo: '#EEF1EF' };
+  const dias = Math.round((Date.parse(vto + 'T12:00:00') - Date.parse(hoy + 'T12:00:00')) / 86400000);
+  if (dias < 0) return { cat: 'vencida', dias, texto: `Vencido hace ${-dias} día${dias === -1 ? '' : 's'}`, color: '#C62828', fondo: '#FDECEC' };
+  if (dias <= 30) return { cat: 'por_vencer', dias, texto: `Vence en ${dias} día${dias === 1 ? '' : 's'}`, color: '#B45309', fondo: '#FFF3DC' };
+  return { cat: 'vigente', dias, texto: `Vigente hasta ${fechaAR(vto)}`, color: '#1E7B4F', fondo: '#E3F3EA' };
+}
+
+/** "RAT - Córdoba / Cap. Rodas" -> { grupo: "RAT - Córdoba", lugar: "Cap. Rodas" } */
+export function partesUbicacion(u) {
+  const t = String(u || '').trim();
+  const i = t.indexOf('/');
+  return i < 0 ? { grupo: t || 'Sin ubicación', lugar: '' } : { grupo: t.slice(0, i).trim(), lugar: t.slice(i + 1).trim() };
 }
