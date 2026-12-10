@@ -304,13 +304,17 @@ export const PERMISOS_PANEL = [
   { grupo: 'Configuración', items: [['usuarios', 'Usuarios'], ['colores', 'Colores'], ['opciones', 'Opciones']] },
   { grupo: 'Reclamos', items: [['mapa', 'Mapa de reclamos'], ['peligrosa', 'Poda peligrosa · Vanos peligrosos'], ['avance', 'Poda peligrosa · Porcentaje de avance'], ['termo', 'Puntos calientes']] },
   { grupo: 'Vehículos', items: [['vehiculos', 'Vehículos']] },
-  { grupo: 'Herramientas y pañol', items: [['inventario', 'Inventario (herramientas, a cargo de, afuera)'], ['pertigas', 'Pértigas'], ['panol', 'Stock del pañol'], ['remitosHist', 'Remitos históricos']] },
+  { grupo: 'Herramientas y pañol', items: [['inventario', 'Inventario (herramientas, a cargo de, afuera)'], ['pertigas', 'Pértigas'], ['panol', 'Stock del pañol'], ['remitosHist', 'Remitos históricos'], ['remitos', 'Emitir remitos (registra en las planillas)']] },
   { grupo: 'Otros', items: [['appPoda', 'App de poda'], ['licencias', 'Tablero de licencias']] }
 ];
 
 /** ¿Un perfil puede ver una parte del panel? (dueno = la cuenta de administrador, ve todo) */
+// Permisos que hay que habilitar uno por uno (por defecto, nadie los tiene salvo el administrador)
+export const PERMISOS_OPT_IN = ['remitos'];
+
 export function puedeVer(perfil, clave, dueno) {
   if (dueno) return true;
+  if (PERMISOS_OPT_IN.includes(clave)) return ((perfil && perfil.permisos && perfil.permisos.habilitados) || []).includes(clave);
   const ocultos = (perfil && perfil.permisos && perfil.permisos.ocultos) || [];
   return !ocultos.includes(clave);
 }
@@ -494,3 +498,54 @@ export function partesUbicacion(u) {
   const i = t.indexOf('/');
   return i < 0 ? { grupo: t || 'Sin ubicación', lugar: '' } : { grupo: t.slice(0, i).trim(), lugar: t.slice(i + 1).trim() };
 }
+
+// ---------------- Remitos del portal ----------------
+
+/** Tipos de remito: estado y ubicación que se proponen para las herramientas. */
+export const TIPOS_REMITO = [
+  { id: 'entrega', nombre: 'Entrega', estado: 'OPERATIVO', ubic: '', ayuda: 'Se entrega a una persona, cuadrilla o depósito.' },
+  { id: 'devolucion', nombre: 'Devolución', estado: 'OPERATIVO', ubic: 'RAT - Córdoba / Of. Técnica', ayuda: 'Vuelve a la oficina o al depósito.' },
+  { id: 'reparacion', nombre: 'Envío a reparación', estado: 'EN REPARACION', ubic: '', ayuda: 'Va a un taller.' },
+  { id: 'laboratorio', nombre: 'Envío a laboratorio', estado: 'EN LABORATORIO', ubic: 'LABORATORIO / UNC', ayuda: 'Pértigas y equipos a ensayar.' },
+  { id: 'recepcion', nombre: 'Recepción', estado: 'OPERATIVO', ubic: 'RAT - Córdoba / Of. Técnica', ayuda: 'Vuelve de un taller o del laboratorio.' }
+];
+export const tipoRemito = id => TIPOS_REMITO.find(t => t.id === id) || TIPOS_REMITO[0];
+
+/** Número de remito que tendría el próximo movimiento de una herramienta (el definitivo lo da la planilla). */
+export function proximoRemitoHta(h) {
+  const id = String(h.c || '').replace(/\s+/g, '').replace(/[\/#?\[\]]/g, '_');
+  return id + '-' + String((Number(h.nm) || 0) + 1).padStart(2, '0');
+}
+
+/** Avisos de un artículo antes de emitir. bloquea = no se puede emitir así. */
+export function avisosItemRemito(it, tipo, destinoUbic, hoy = hoyISO()) {
+  const av = [];
+  if (it.k === 'hta') {
+    const h = it.h || {};
+    if (h.e === 'BAJA') av.push({ t: 'Está dada de baja.', bloquea: true });
+    if (destinoUbic && h.u === destinoUbic) av.push({ t: 'Ya está en ' + destinoUbic + '.' });
+    if (tipo === 'entrega' && h.e && h.e !== 'OPERATIVO' && h.e !== 'BAJA') av.push({ t: 'Su estado es ' + h.e + '.' });
+    if (tipo === 'entrega' && h.pertiga) {
+      const ens = estadoEnsayo(h.vto, hoy);
+      if (ens.cat === 'vencida') av.push({ t: 'El ensayo está vencido.' });
+      else if (ens.cat === 'sin_ensayo') av.push({ t: 'No tiene ensayo registrado.' });
+      else if (ens.cat === 'por_vencer') av.push({ t: ens.texto + '.' });
+    }
+  }
+  if (it.k === 'panol') {
+    const st = it.st;
+    if (!(Number(it.q) > 0)) av.push({ t: 'Poné la cantidad.', bloquea: true });
+    else if (['entrega', 'reparacion', 'laboratorio'].includes(tipo) && st != null && Number(it.q) > st) av.push({ t: 'Hay ' + st + ' en stock.', bloquea: true });
+  }
+  if (it.k === 'libre' && !String(it.d || '').trim()) av.push({ t: 'Falta la descripción.', bloquea: true });
+  return av;
+}
+
+export const ESTADOS_REMITO = {
+  emitido: { texto: 'Sin firmar', color: '#B45309', fondo: '#FFF3DC' },
+  firmado: { texto: 'Firmado', color: '#1E7B4F', fondo: '#E3F3EA' },
+  anulado: { texto: 'Anulado', color: '#5F6B66', fondo: '#EEF1EF' },
+  procesando: { texto: 'Registrando…', color: '#1D4ED8', fondo: '#E6EEFF' },
+  error: { texto: 'Con error', color: '#C62828', fondo: '#FDECEC' }
+};
+export const remitosSinFirmar = lista => (lista || []).filter(r => r.estado === 'emitido').length;

@@ -84,7 +84,7 @@ export function guardarPlanillas(lista) {
 /** Permisos de un supervisor (solo los cambia la cuenta de administrador). */
 export function guardarPermisos(uid, permisos) {
   return updateDoc(doc(db, 'usuarios', uid), {
-    permisos: { ocultos: permisos.ocultos || [], planillasOcultas: permisos.planillasOcultas || [] }
+    permisos: { ocultos: permisos.ocultos || [], planillasOcultas: permisos.planillasOcultas || [], habilitados: permisos.habilitados || [] }
   });
 }
 
@@ -443,4 +443,40 @@ export async function importarRemitosHist(remitos) {
   Object.entries(porAnio).forEach(([a, lista]) => b.set(doc(db, 'remitos_hist', a), { remitos: lista, importado: serverTimestamp() }));
   await b.commit();
   return Object.keys(porAnio).length;
+}
+
+// ---------------- Remitos del portal ----------------
+// Los emite y anula el Apps Script (RemitosPortal.gs), que escribe en las planillas y guarda el remito en "remitos".
+
+/** Todos los remitos del portal, en vivo (los más nuevos primero). */
+export function escucharRemitos(cb, onError) {
+  return onSnapshot(collection(db, 'remitos'),
+    s => cb(s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.creado || '').localeCompare(a.creado || ''))),
+    onError || (() => {}));
+}
+
+async function llamarRemitos(cuerpo) {
+  const idToken = await auth.currentUser.getIdToken();
+  let r;
+  try {
+    const resp = await fetch(URL_ADMIN_USUARIOS, { method: 'POST', body: JSON.stringify({ action: 'remitoPortal', idToken, ...cuerpo }) });
+    r = await resp.json();
+  } catch (e) {
+    const err = new Error('No se pudo conectar con el servidor. Revisá la conexión y probá de nuevo (si el remito se llegó a registrar, no se duplica).');
+    err.conexion = true;
+    throw err;
+  }
+  if (!r || !r.ok) throw new Error((r && r.mensaje) || 'No se pudo registrar el remito.');
+  return r.remito;
+}
+
+/** Emite un remito. id: identificador generado una sola vez por formulario (evita duplicados si se reintenta). */
+export function emitirRemito(id, remito) { return llamarRemitos({ op: 'emitir', id, remito }); }
+
+/** Anula un remito emitido y sin firmar (el script agrega los movimientos contrarios). */
+export function anularRemito(id, motivo) { return llamarRemitos({ op: 'anular', id, motivo }); }
+
+/** Marca un remito como firmado (por ahora a mano; en la etapa 3, al subir el escaneo). */
+export function marcarRemitoFirmado(id, quien) {
+  return updateDoc(doc(db, 'remitos', id), { estado: 'firmado', firmadoPor: quien, firmadoEn: new Date().toISOString() });
 }

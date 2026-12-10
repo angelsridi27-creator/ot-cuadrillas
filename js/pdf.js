@@ -326,3 +326,5 @@ export async function generarPdfOT(ot, colores = COLORES_DEFECTO, opciones = {})
 
   return await doc.save();
 }
+
+export { Lienzo, limpiar, W as ANCHO_PAGINA, H as ALTO_PAGINA };
