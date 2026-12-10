@@ -550,3 +550,9 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--verde); }
 .panel-tema { background: transparent; border: 1px solid rgba(255,255,255,.28); color: #fff; border-radius: 10px; min-height: 40px; display: flex; gap: 8px; align-items: center; justify-content: center; cursor: pointer; font-size: 14px; margin-top: auto; }
 .panel-tema + .panel-salir { margin-top: 8px; }
 .panel-tema:hover { background: rgba(255,255,255,.1); }
+
+/* Burbujas (estados, vencimientos, avisos) con reborde para que se distingan del fondo claro (1.17.1) */
+.chip-portal, .estado, .rem-aviso { border: 1px solid #1B1F1D; }
+.chip-portal { padding: 1px 7px; }
+:root[data-tema="oscuro"] .chip-portal, :root[data-tema="oscuro"] .rem-aviso { border-color: color-mix(in srgb, var(--c, #9BAAA3) 60%, #fff); }
+:root[data-tema="oscuro"] .estado { border-color: #6B7A73; }
