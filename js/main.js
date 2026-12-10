@@ -519,7 +519,7 @@ function vistaSupervisor(seccion, id = '') {
     : k.startsWith('#')
     ? `<a href="${k}">${t}</a>`
     : `<a href="#/sup/${k}" ${k === seccion ? 'aria-current="page"' : ''}>${t}</a>`;
-  const abierto = g => g.items.some(it => it.sub ? it.items.some(([k]) => k === seccion) : it[0] === seccion); // se abre solo el grupo de la sección actual
+  const abierto = g => (seccion === 'g-' + g.id && !matchMedia('(max-width: 760px)').matches) || g.items.some(it => it.sub ? it.items.some(([k]) => k === seccion) : it[0] === seccion); // se abre solo el grupo de la sección actual
   render(`
   <div class="panel">
     <nav class="panel-nav" aria-label="Secciones">
@@ -535,6 +535,16 @@ function vistaSupervisor(seccion, id = '') {
     </nav>
     <main class="panel-main" id="panel-main"><p class="nota">Cargando…</p></main>
   </div>`);
+  // Tocar un grupo del menú abre su pantalla con todas sus opciones en tarjetas
+  document.querySelectorAll('.menu-grupo > summary').forEach(sm => sm.addEventListener('click', e => {
+    const gid = sm.parentElement.dataset.grupo;
+    if (seccion === 'g-' + gid) return; // ya estás en esa pantalla: solo abre/cierra el menú
+    e.preventDefault(); navegar('#/sup/g-' + gid);
+  }));
+  if (seccion.startsWith('g-')) {
+    const g = grupos.find(x => 'g-' + x.id === seccion && !x.solo);
+    return g ? supGrupo(g) : navegar('#/sup/' + primeraSeccion());
+  }
   if (seccion === 'sin-acceso' || !puede(permisoDeSeccion(seccion))) {
     return panelMain(`<div class="vacio"><strong>Sin acceso</strong><span>${seccion === 'sin-acceso'
       ? 'Tu usuario todavía no tiene ninguna sección del panel habilitada.'
@@ -559,6 +569,42 @@ function vistaSupervisor(seccion, id = '') {
   if (seccion === 'avance') return supAvance();
   if (seccion === 'planillas') return supPlanillas();
   return supOts();
+}
+
+// Pantalla de un grupo del menú: sus opciones como tarjetas grandes
+const DESC_SECCION = {
+  ots: 'Las OT emitidas, su avance y lo que tacharon las cuadrillas.',
+  emitir: 'Armar una OT nueva a partir de los reclamos pendientes.',
+  privada: 'Reclamos de poda que pueden coincidir con un vano certificado.',
+  '#/mis': 'Ver el portal como lo ve una cuadrilla en el celular.',
+  planillas: 'Agregar, ordenar y dar permisos a los links de planillas.',
+  mapa: 'Todos los reclamos en el mapa, con filtros por línea y estado.',
+  peligrosa: 'Vanos con poda peligrosa por línea.',
+  avance: 'Porcentaje de avance de la poda por línea.',
+  termo: 'Puntos calientes de las termografías y su estado.',
+  inv: 'Todas las herramientas, con su ficha, estado e historial.',
+  cargo: 'Qué herramientas tiene cada persona, depósito o taller.',
+  afuera: 'Herramientas fuera de RAT y las que esperan reparación.',
+  pertigas: 'Vencimiento de los ensayos de las pértigas.',
+  panol: 'Stock de insumos y herrajes, y los últimos movimientos.',
+  remitos: 'Los remitos viejos de la planilla, con buscador.',
+  usuarios: 'Altas, roles y permisos de cada usuario.',
+  colores: 'Colores de los estados en las OT y el mapa.',
+  opciones: 'Ajustes generales del portal.'
+};
+function supGrupo(g) {
+  const tarjeta = ([k, t], etiqueta = '') => {
+    const externo = /^https?:/i.test(k);
+    const href = externo || k.startsWith('#') ? k : '#/sup/' + k;
+    const desc = externo ? 'Abre la planilla en otra pestaña.' : (DESC_SECCION[k] || '');
+    return `<a class="hub-tarjeta" href="${esc(href)}" ${externo ? 'target="_blank" rel="noopener"' : ''}>
+      ${etiqueta ? `<span class="etiqueta">${esc(etiqueta)}</span>` : ''}
+      <strong>${externo ? t.replace(/\s*↗$/, "") : t}</strong>${desc ? `<span class="gris">${desc}</span>` : ''}
+      <span class="hub-flecha" aria-hidden="true">${externo ? '↗' : '→'}</span></a>`;
+  };
+  panelMain(`
+    <div class="panel-cab"><div><h1>${esc(g.titulo)}</h1><p class="gris">Elegí una opción.</p></div></div>
+    <div class="hub-grilla">${g.items.map(it => it.sub ? it.items.map(x => tarjeta(x, it.titulo)).join('') : tarjeta(it)).join('')}</div>`);
 }
 
 // Reclamos de poda que pueden coincidir con un vano certificado, pero no con seguridad
