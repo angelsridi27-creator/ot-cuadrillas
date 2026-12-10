@@ -24,6 +24,20 @@ const S = {
 };
 const app = document.getElementById('app');
 
+// ---------------- Tema claro / oscuro ----------------
+// La primera vez sigue la configuración del equipo; si el usuario lo cambia, queda recordado.
+const temaGuardado = () => { try { return localStorage.getItem('tema'); } catch (_) { return null; } };
+const temaActual = () => temaGuardado() || (matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro');
+function aplicarTema() {
+  const t = temaActual();
+  document.documentElement.dataset.tema = t;
+  const m = document.querySelector('meta[name=theme-color]');
+  if (m) m.content = t === 'oscuro' ? '#0F2A20' : '#0B5D44';
+  document.querySelectorAll('[data-accion=tema]').forEach(b => { b.innerHTML = contenidoBotonTema(b.classList.contains('btn-icono')); b.setAttribute('aria-label', t === 'oscuro' ? 'Pasar a modo claro' : 'Pasar a modo oscuro'); });
+}
+const contenidoBotonTema = soloIcono => temaActual() === 'oscuro' ? icono.sol + (soloIcono ? '' : ' Modo claro') : icono.luna + (soloIcono ? '' : ' Modo oscuro');
+try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!temaGuardado()) aplicarTema(); }); } catch (_) { /* navegador viejo */ }
+
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const esSup = () => S.perfil && S.perfil.rol === 'supervisor';
 // Dueño de la app (cuenta de administrador): ve todo y es el único que cambia permisos
@@ -83,6 +97,8 @@ const icono = {
   salir: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>',
   sinSenal: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.8a15 15 0 0 1 4.2-2.6M22 8.8a15 15 0 0 0-9.6-3.6M5 12.6a10 10 0 0 1 3-1.8M19 12.6a10 10 0 0 0-4.3-2.2M8.5 16.4a5 5 0 0 1 7 0M12 20h.01M3 3l18 18"/></svg>',
   bandera: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5" /></svg>',
+  sol: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>',
+  luna: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.8 6.8 0 0 0 10.7 10.7z"/></svg>',
   campana: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg>',
   ok: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>'
 };
@@ -195,6 +211,7 @@ function encabezado({ titulo, sub = '', volver = '', extra = '' }) {
     ${volver ? `<a class="btn-icono" href="${volver}" aria-label="Volver">${icono.volver}</a>` : ''}
     <div class="barra-titulo">${sub ? `<span class="barra-sub">${esc(sub)}</span>` : ''}<strong>${esc(titulo)}</strong></div>
     ${extra}
+    <button class="btn-icono" data-accion="tema" aria-label="${temaActual() === 'oscuro' ? 'Pasar a modo claro' : 'Pasar a modo oscuro'}">${contenidoBotonTema(true)}</button>
   </header>`;
 }
 
@@ -534,6 +551,7 @@ function vistaSupervisor(seccion, id = '') {
         </details>`).join('')}
       ${puede('appPoda') ? `<a href="${URL_APP_PODA}" target="_blank" rel="noopener">App de poda ↗</a>` : ''}
       ${puede('licencias') ? `<a href="${URL_TABLERO_LICENCIAS}" target="_blank" rel="noopener">Tablero de licencias ↗</a>` : ''}
+      <button class="panel-tema" data-accion="tema" aria-label="${temaActual() === 'oscuro' ? 'Pasar a modo claro' : 'Pasar a modo oscuro'}">${contenidoBotonTema(false)}</button>
       <button class="panel-salir" data-accion="salir">${icono.salir} Salir</button>
     </nav>
     <main class="panel-main" id="panel-main"><p class="nota">Cargando…</p></main>
@@ -1921,6 +1939,10 @@ app.addEventListener('click', async e => {
   if (!el) return;
   const acc = el.dataset.accion;
   if (acc === 'nada') { e.stopPropagation(); return; }
+  if (acc === 'tema') {
+    try { localStorage.setItem('tema', temaActual() === 'oscuro' ? 'claro' : 'oscuro'); } catch (_) { /* sin almacenamiento */ }
+    aplicarTema(); return;
+  }
   // ---- Remitos ----
   if (acc === 'rn-tipo') {
     const t = tipoRemito(el.dataset.valor);
@@ -2381,6 +2403,7 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(err => console.warn('SW', err)));
 }
 
+aplicarTema();
 vistaCargando();
 let configSub = null;
 let perfilSub = null;
