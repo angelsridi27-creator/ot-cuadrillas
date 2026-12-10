@@ -6,7 +6,7 @@ import {
   COLORES_DEFECTO, secuenciaDeNro, estadoMarca, MOTIVOS_PROCESO, privadoDe, activarPrivados,
   textoPiquete, excluidoDeOT, codigoDeLinea, textoRelevamiento, resumenPrivados, fechaRelevISO,
   PODA_PELIGROSA, podaPeligrosaDe, PERMISOS_PANEL, puedeVer, puedeVerPlanilla, ESTADOS_PODA, avancePorLinea,
-  PRIORIDAD_TERMO, diasDesde, textoAntiguedad, pendientesTermo, CATEGORIA_VEHICULO, estadoRto,
+  PRIORIDAD_TERMO, diasDesde, textoAntiguedad, pendientesTermo, CATEGORIA_VEHICULO, estadoRto, estadoItv,
   estadoRecordatorio, alertasRecordatorios, textoFechaRecordatorio, ordenarRecordatorios,
   estiloEstadoHta, htaAfuera, estadoEnsayo, partesUbicacion,
   PERMISOS_OPT_IN, TIPOS_REMITO, tipoRemito, proximoRemitoHta, avisosItemRemito, ESTADOS_REMITO, remitosSinFirmar
@@ -824,7 +824,7 @@ function pintarVehiculos() {
   const d = S.veh;
   if (!d) return panelMain(sinDatosPortal('vehículos'));
   const f = S.vehFiltro || (S.vehFiltro = { q: '', cat: '', tipo: '', grupo: '', rto: '', bajas: false });
-  const flota = d.flota.map(v => ({ ...v, r: estadoRto(v.rto) }));
+  const flota = d.flota.map(v => ({ ...v, r: estadoItv(v) }));
   const activos = flota.filter(v => v.cat !== 'baja');
   const cuenta = c => flota.filter(v => v.cat === c).length;
   const tipos = [...new Set(flota.map(v => v.tipo).filter(Boolean))].sort();
@@ -845,8 +845,8 @@ function pintarVehiculos() {
       ${kpi('operativo', cuenta('operativo'), C.operativo.nombre, C.operativo.color, C.operativo.fondo)}
       ${kpi('no_operativo', cuenta('no_operativo'), C.no_operativo.nombre, C.no_operativo.color, C.no_operativo.fondo)}
       ${kpi('turno', cuenta('turno'), C.turno.nombre, C.turno.color, C.turno.fondo)}
-      ${kpi('mal', rtoMal, 'RTO vencida o no apto', '#C62828', '#FDECEC', 'veh-rto')}
-      ${kpi('por_vencer', rtoPronto, 'RTO vence en 30 días', '#B45309', '#FFF3DC', 'veh-rto')}
+      ${kpi('mal', rtoMal, 'ITV vencida o no apto', '#C62828', '#FDECEC', 'veh-rto')}
+      ${kpi('por_vencer', rtoPronto, 'ITV vence en 30 días', '#B45309', '#FFF3DC', 'veh-rto')}
     </div>
     <div class="av-controles">
       <input type="search" data-filtro-veh="q" placeholder="Buscar interno, patente, modelo o asignado" value="${esc(f.q)}">
@@ -854,13 +854,13 @@ function pintarVehiculos() {
       <select data-filtro-veh="grupo"><option value="">Todos los sectores</option>${grupos.map(t => `<option ${f.grupo === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
       <label class="casilla-chica"><input type="checkbox" data-filtro-veh="bajas" ${f.bajas ? 'checked' : ''}> Mostrar bajas (${cuenta('baja')})</label>
     </div>
-    ${lista.length ? `<div class="tabla-caja"><table class="tabla tabla-veh"><thead><tr><th>Interno</th><th>Vehículo</th><th>Asignado / ubicación</th><th>Estado</th><th>RTO</th><th>Última intervención</th></tr></thead>
+    ${lista.length ? `<div class="tabla-caja"><table class="tabla tabla-veh"><thead><tr><th>Interno</th><th>Vehículo</th><th>Asignado / ubicación</th><th>Estado</th><th>ITV</th><th>Última intervención</th></tr></thead>
       <tbody>${lista.map(v => { const c = C[v.cat] || C.sin_dato; return `<tr class="fila-click" data-accion="veh-abrir" data-id="${esc(v.id)}">
         <td class="negrita mono">${esc(v.interno)}<br><span class="chico gris">${esc(v.patente)}</span></td>
         <td>${esc(v.tipo)}<br><span class="chico gris">${esc([v.modelo, v.anio].filter(Boolean).join(' · '))}${v.equipo ? ' · ' + esc(v.equipo) : ''}</span></td>
         <td>${esc(v.asignada || '—')}<br><span class="chico gris">${esc(v.ubicacion)}</span></td>
         <td>${chip(v.estado || c.nombre, c.color, c.fondo)}</td>
-        <td>${chip(v.r.texto, v.r.color, v.r.fondo)}</td>
+        <td>${chip(v.r.texto, v.r.color, v.r.fondo)}${v.r.vto ? `<br><span class="chico gris">${fechaAR(v.r.vto)}</span>` : ''}</td>
         <td class="chico">${v.ultimaInterv ? esc(v.ultimaInterv.motivo) + '<br><span class="gris">' + (/^\d{4}-/.test(v.ultimaInterv.es) ? 'Entregado ' + fechaAR(v.ultimaInterv.es) : /^\d{4}-/.test(v.ultimaInterv.fs) ? 'Fuera de servicio desde ' + fechaAR(v.ultimaInterv.fs) : '') + '</span>' : '<span class="gris">—</span>'}</td>
       </tr>`; }).join('')}</tbody></table></div>`
     : '<div class="vacio"><strong>Ningún vehículo coincide con los filtros</strong></div>'}`);
@@ -881,7 +881,7 @@ async function fichaVehiculo(id) {
 function pintarFichaVehiculo(v, h) {
   if (!v) return panelMain('<a class="volver-portal" href="#/sup/vehiculos">‹ Vehículos</a><div class="vacio"><strong>No se encontró ese vehículo</strong></div>');
   const c = CATEGORIA_VEHICULO[v.cat] || CATEGORIA_VEHICULO.sin_dato;
-  const r = estadoRto(v.rto);
+  const r = estadoItv(v);
   const filas = ((h && h.filas) || []).slice().reverse();
   const anio = String(new Date().getFullYear());
   const diasAnio = filas.filter(x => String(x.fs || x.es).startsWith(anio)).reduce((s, x) => s + (x.dias || 0), 0);
@@ -890,12 +890,12 @@ function pintarFichaVehiculo(v, h) {
   panelMain(`
     <a class="volver-portal" href="#/sup/vehiculos">‹ Vehículos</a>
     <div class="panel-cab"><div><span class="etiqueta">${esc(v.tipo)}</span><h1>${esc(v.interno)} · ${esc(v.patente)}</h1>
-      <p>${chip(v.estado || c.nombre, c.color, c.fondo)} ${chip('RTO: ' + r.texto, r.color, r.fondo)}</p></div>
+      <p>${chip(v.estado || c.nombre, c.color, c.fondo)} ${chip('ITV: ' + r.texto, r.color, r.fondo)}</p></div>
       ${S.veh.planilla ? `<a class="btn btn-secundario" href="${linkHoja(S.veh.planilla, v.gid)}" target="_blank" rel="noopener">Abrir hoja del vehículo ↗</a>` : ''}</div>
     <section class="tarjeta datos-veh">
       ${dato('Modelo', [v.marca, v.modelo].filter(Boolean).join(' '))}${dato('Año', v.anio)}${dato('Km / horas', v.km)}
       ${dato('Asignado', v.asignada)}${dato('Ubicación', v.ubicacion)}${dato('Sector', v.grupo)}
-      ${dato('Equipo', [v.equipo, v.eqMarca, v.capacidad].filter(Boolean).join(' · '))}${dato('ITV', v.itv)}${dato('Formulario', v.form)}
+      ${dato('Equipo', [v.equipo, v.eqMarca, v.capacidad].filter(Boolean).join(' · '))}${dato('Vence la ITV', v.itvVto ? fechaAR(v.itvVto) : (r.cat === 'no_apto' ? 'Sin fecha cargada en la planilla' : ''))}${dato('Formulario', v.form)}
     </section>
     <div class="kpis-portal">
       <div class="kpi-portal kpi-fijo"><span>Intervenciones</span><strong>${filas.length}</strong></div>

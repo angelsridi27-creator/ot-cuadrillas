@@ -426,6 +426,21 @@ export function estadoRto(txt) {
   return { cat: '', texto: n ? txt : 'Sin dato', color: '#5F6B66', fondo: '#EEF1EF', orden: 0 };
 }
 
+/**
+ * Estado de la ITV de un vehículo. Si el script trajo la fecha de vencimiento de la hoja del vehículo (itvVto),
+ * se calcula con la fecha de hoy; si no, se usa el texto del listado ("VENCE EN 66 DIAS", "NO APTO").
+ */
+export function estadoItv(v, hoy = hoyISO()) {
+  const vto = v && v.itvVto;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(vto || '')) {
+    const dd = Math.round((Date.parse(vto + 'T12:00:00') - Date.parse(hoy + 'T12:00:00')) / 86400000);
+    if (dd < 0) return { cat: 'vencida', texto: `Vencida hace ${-dd} día${dd === -1 ? '' : 's'}`, color: '#C62828', fondo: '#FDECEC', orden: 3, dias: -dd, vto };
+    if (dd <= 30) return { cat: 'por_vencer', texto: dd === 0 ? 'Vence hoy' : `Vence en ${dd} día${dd === 1 ? '' : 's'}`, color: '#B45309', fondo: '#FFF3DC', orden: 2, dias: dd, vto };
+    return { cat: 'vigente', texto: `Vence en ${dd} días`, color: '#1E7B4F', fondo: '#E3F3EA', orden: 1, dias: dd, vto };
+  }
+  return estadoRto(v && v.rto);
+}
+
 // ---------------- Recordatorios personales ----------------
 
 /** vencido | hoy | proximo | hecho (un recordatorio de hoy con la hora ya pasada cuenta como vencido). */
