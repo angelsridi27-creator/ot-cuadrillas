@@ -1264,7 +1264,7 @@ function pintarRemitoNuevo() {
   const prueba = S.invRes && S.invRes.planilla === '1EjuJg0qeFVc0LOYW96xBKTP5d8T_ntYs9szfl7gisyw';
   panelMain(`
     <div class="panel-cab"><div><h1>Emitir remito</h1>
-      <p class="gris">Se registra en ${prueba ? '<b class="texto-naranja">las planillas de prueba</b>' : 'Inventario Htas y Gestión de Stock - Pañol'} y queda <b>sin firmar</b> hasta que subas el remito firmado.</p></div>
+      <p class="gris">Se registra en ${prueba ? '<b class="texto-naranja">las planillas de prueba</b>' : 'Inventario Htas y Gestión de Stock - Pañol'} y queda <b>sin firmar</b> hasta que lo marques como firmado.</p></div>
       <a class="btn btn-secundario" href="#/sup/remitosp">Ver remitos</a></div>
     <form class="rem-form" data-form="remito-nuevo" novalidate>
       <section class="tarjeta">
@@ -1433,7 +1433,6 @@ function fichaRemito(id) {
   if (!r) return panelMain(`<div data-pantalla-remitos><a class="volver-portal" href="#/sup/remitosp">‹ Remitos</a><p class="nota">${S.remSub ? 'Buscando el remito…' : 'No se encontró el remito.'}</p></div>`);
   const d = r.destino || {};
   const dato = (t, x) => x ? `<div><span class="chico gris">${t}</span><strong>${esc(x)}</strong></div>` : '';
-  const copias = (r.items || []).filter(i => i.k === 'hta');
   panelMain(`<div data-pantalla-remitos>
     <a class="volver-portal" href="#/sup/remitosp">‹ Remitos</a>
     <div class="panel-cab"><div><span class="etiqueta">${esc(r.tipoNombre || '')}</span><h1 class="mono">${esc(r.nro)}</h1>
@@ -1452,9 +1451,6 @@ function fichaRemito(id) {
         ? `<a href="#/sup/inv/${encodeURIComponent(i.id)}"><b class="mono">${esc(i.c)}</b></a> ${esc(i.d)}<br><span class="chico gris">Remito ${esc(i.nr)} · antes en ${esc(i.uPrev)}</span>`
         : i.k === 'panol' ? `<b class="mono">${esc(i.m)}</b> ${esc(i.d)}<br><span class="chico gris">Pañol</span>` : esc(i.d)}</td><td>${esc(i.q)} ${esc(i.un || '')}</td></tr>`).join('')}
       </tbody></table></div></section>
-    ${copias.length ? `<section class="tarjeta"><h2 class="sub-portal">Dónde se guarda firmado</h2>
-      <p class="chico gris">Una copia por herramienta, en PLANILLAS - REGISTROS › Remitos (la subida desde el portal llega en la etapa 3):</p>
-      <ul class="rem-copias">${copias.map(i => `<li class="mono">Remitos/${esc(i.c)}/${esc(i.nr)}.pdf</li>`).join('')}</ul></section>` : ''}
     ${r.estado === 'emitido' ? (S.remAnular === r.id ? `<section class="tarjeta rem-anular">
         <h2 class="sub-portal">Anular remito</h2>
         <p class="chico">Las herramientas vuelven a donde estaban y el pañol recupera lo que salió (se agregan movimientos de anulación; nada se borra).</p>
@@ -1969,7 +1965,7 @@ app.addEventListener('click', async e => {
   if (acc === 'rem-pdf') { const r = (S.remitos || []).find(x => x.id === el.dataset.id); if (r) descargarPdfRemito(r); return; }
   if (acc === 'rem-firmado') {
     const r = (S.remitos || []).find(x => x.id === el.dataset.id); if (!r) return;
-    if (!confirm(`¿Marcar el remito ${r.nro} como firmado?\n\nHacelo cuando tengas la copia firmada. (En la próxima etapa se va a marcar solo al subir el escaneo.)`)) return;
+    if (!confirm(`¿Marcar el remito ${r.nro} como firmado?\n\nHacelo cuando tengas la copia firmada.`)) return;
     db.marcarRemitoFirmado(r.id, { uid: S.user.uid, nombre: (S.perfil && S.perfil.nombre) || S.user.email })
       .then(() => toast('Remito marcado como firmado', 'ok')).catch(err => toast('No se pudo guardar: ' + err.message, 'error'));
     return;
