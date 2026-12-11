@@ -45,3 +45,21 @@ describe('Publicación', () => {
     assert.match(leer('index.html'), /dataset\.tema/);
   });
 });
+
+describe('Entorno de prueba', () => {
+  test('la dirección de prueba usa la base de prueba y la real usa la real', async () => {
+    const cargar = async ruta => {
+      globalThis.location = { pathname: ruta };
+      return import('../js/config.js?ruta=' + encodeURIComponent(ruta));
+    };
+    const real = await cargar('/ot-cuadrillas/');
+    const prueba = await cargar('/ot-cuadrillas-prueba/');
+    delete globalThis.location;
+    assert.equal(real.ES_PRUEBA, false);
+    assert.equal(real.firebaseConfig.projectId, 'ot-cuadrillas');
+    assert.ok(real.URL_ADMIN_USUARIOS.startsWith('https://script.google.com/'));
+    assert.equal(prueba.ES_PRUEBA, true);
+    assert.equal(prueba.firebaseConfig.projectId, 'ot-cuadrillas-prueba');
+    assert.equal(prueba.URL_ADMIN_USUARIOS, '', 'en prueba no se llama al Apps Script real');
+  });
+});
