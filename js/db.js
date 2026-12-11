@@ -10,6 +10,8 @@ import {
   writeBatch, serverTimestamp, deleteField, deleteDoc
 } from 'firebase/firestore';
 import { firebaseConfig, CORREO_ADMIN, DOMINIO_USUARIOS, URL_ADMIN_USUARIOS } from './config.js';
+
+const SIN_SCRIPT = 'En el entorno de prueba no se puede: pasa por el Apps Script, que escribe en las planillas y en la base reales.';
 import { COLORES_DEFECTO, categoriaOT, textoInicialOT, compararPiquetes, hoyISO, horaLocal, fechaAR, formatoNroOT, ESTADO_PRIVADO, textoPiquete } from './logica.js';
 
 const app = initializeApp(firebaseConfig);
@@ -295,6 +297,7 @@ export function actualizarUsuario(uid, cambios) {
  * Lo hace el Apps Script de la planilla APP_Poda, que verifica que quien pide sea supervisor.
  */
 export async function adminUsuario(op, uid, clave) {
+  if (!URL_ADMIN_USUARIOS) throw new Error(SIN_SCRIPT);
   const idToken = await auth.currentUser.getIdToken();
   let r;
   try {
@@ -456,6 +459,7 @@ export function escucharRemitos(cb, onError) {
 }
 
 async function llamarRemitos(cuerpo) {
+  if (!URL_ADMIN_USUARIOS) throw new Error(SIN_SCRIPT);
   const idToken = await auth.currentUser.getIdToken();
   let r;
   try {

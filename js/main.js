@@ -12,7 +12,7 @@ import {
   PERMISOS_OPT_IN, TIPOS_REMITO, tipoRemito, proximoRemitoHta, avisosItemRemito, ESTADOS_REMITO, remitosSinFirmar
 } from './logica.js';
 import * as mapaMod from './mapa.js';
-import { VERSION_APP, NRO_OT_PDF, URL_APP_PODA, URL_TABLERO_LICENCIAS, CORREO_ADMIN, TITULO_APP, FIRMA } from './config.js';
+import { VERSION_APP, NRO_OT_PDF, URL_APP_PODA, URL_TABLERO_LICENCIAS, CORREO_ADMIN, TITULO_APP, FIRMA, ES_PRUEBA } from './config.js';
 
 // ---------------- Estado y utilidades ----------------
 
@@ -2400,6 +2400,8 @@ if ('serviceWorker' in navigator) {
 }
 
 aplicarTema();
+// Entorno de prueba: franja naranja arriba y "PRUEBA" en el título de la pestaña, para no confundirlo con el real
+if (ES_PRUEBA) { document.documentElement.classList.add('es-prueba'); document.title = 'PRUEBA · ' + document.title; }
 vistaCargando();
 let configSub = null;
 let perfilSub = null;
