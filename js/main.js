@@ -32,8 +32,8 @@ function enrutar() {
   if (r.a === 'ot' && r.b) return r.c === 'cierre' ? vistaCierre(r.b) : vistaOt(r.b);
   if (r.a === 'rec') return vistaRecordatorios();
   if (r.a === 'novedades') return esSup() ? navegar('#/sup/novedades') : vistaNovedades();
-  if (r.a === 'sup' && esSup()) return vistaSupervisor(r.b || primeraSeccion(), r.c ? decodeURIComponent(r.c) : '');
-  if (esSup() && r.a === '') return navegar('#/sup/' + primeraSeccion());
+  if (r.a === 'sup' && esSup()) return vistaSupervisor(r.b || 'inicio', r.c ? decodeURIComponent(r.c) : '');
+  if (esSup() && r.a === '') return navegar('#/sup/inicio');
   if (esSup() && r.a === 'mis' && !puede('mis')) return navegar('#/sup/' + primeraSeccion());
   return vistaMisOts();
 }
@@ -91,6 +91,7 @@ db.alCambiarSesion(async user => {
     });
   }
   enviarPendientes();   // errores de antes de iniciar sesión
+  db.ponerAutor({ nombre: String((S.perfil && S.perfil.nombre) || user.email || ''), rol: String((S.perfil && S.perfil.rol) || '') });
   // Para el panel técnico: con qué versión y navegador entra cada uno
   db.registrarConexion(user.uid, { version: VERSION_APP, navegador: navegador(),
     nombre: String((S.perfil && S.perfil.nombre) || user.email || '').slice(0, 80),

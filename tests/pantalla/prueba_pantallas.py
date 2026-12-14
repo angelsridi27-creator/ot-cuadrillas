@@ -33,9 +33,14 @@ SIM = RAIZ / 'tests' / 'pantalla' / 'simulador'
 DUENO = {'uid': 'u-angelsridi27@gmail.com', 'email': 'angelsridi27@gmail.com'}
 # Hosts reales que el portal nunca debe tocar durante una prueba
 PROHIBIDOS = ('gstatic.com', 'googleapis.com', 'firebaseio.com', 'script.google.com', 'firebaseapp.com')
-SECCIONES = ['ots', 'emitir', 'planillas', 'mapa', 'peligrosa', 'avance', 'termo', 'vehiculos', 'inv', 'cargo',
+CLIMA_FALSO = {'current': {'temperature_2m': 27.4, 'weather_code': 2},
+               'daily': {'time': ['2026-12-14', '2026-12-15'], 'weather_code': [2, 95],
+                         'temperature_2m_max': [31, 29], 'temperature_2m_min': [17, 16],
+                         'precipitation_probability_max': [10, 85], 'wind_speed_10m_max': [18, 30],
+                         'wind_gusts_10m_max': [35, 62]}}
+SECCIONES = ['inicio', 'ots', 'emitir', 'planillas', 'mapa', 'peligrosa', 'avance', 'termo', 'vehiculos', 'inv', 'cargo',
              'afuera', 'pertigas', 'panol', 'remito', 'remitosp', 'remitos', 'usuarios', 'colores', 'opciones',
-             'recordatorios', 'errores', 'tecnico', 'novedades', 'g-cuadrillas', 'g-reclamos', 'g-herramientas', 'g-config', 'g-planillas']
+             'recordatorios', 'errores', 'tecnico', 'novedades', 'g-cuadrillas', 'g-reclamos', 'g-herramientas', 'g-config', 'g-planillas', 'g-privados', 'registro', 'buscar']
 
 
 class _Servidor(http.server.SimpleHTTPRequestHandler):
@@ -92,6 +97,8 @@ class PruebasDePantalla(unittest.TestCase):
             if local and 'pdf-lib' in url:
                 return route.fulfill(path=local, content_type='text/javascript')
             return route.continue_()
+        if url.startswith('https://api.open-meteo.com/'):   # clima de mentira para la pantalla de inicio
+            return route.fulfill(body=json.dumps(CLIMA_FALSO), content_type='application/json')
         if any(h in url for h in PROHIBIDOS):
             self.prohibidos.append(url)
         return route.abort()
@@ -295,6 +302,97 @@ class PruebasDePantalla(unittest.TestCase):
         p.click('[data-form=planilla] [type=submit]')
         p.wait_for_function("window.__DB.config.general.planillas[0].nombre === 'APP_Poda (editada)'")
         self.assertEqual(p.evaluate("window.__DB.config.general.planillas[0].id"), 'P1')
+
+    def test_menu_privados(self):
+        # El avance de poda lo hace un privado: va en su propio grupo, no dentro de Reclamos
+        p = self.abrir()
+        self.ir(p, '#/sup/avance')
+        self.assertIn('Porcentaje de avance de poda', p.inner_text('.panel-nav [data-grupo=privados]'))
+        self.assertNotIn('avance', p.inner_text('.panel-nav [data-grupo=reclamos]').lower())
+
+    def test_inicio(self):
+        # Al entrar, el supervisor ve la bienvenida, el clima con avisos y los accesos según sus permisos
+        p = self.abrir()
+        p.goto(self.base); p.wait_for_selector('.inicio-hero')
+        self.assertIn('#/sup/inicio', p.url)
+        p.wait_for_selector('.clima-dia')
+        clima = p.inner_text('#inicio-clima')
+        self.assertIn('27°', clima)
+        self.assertIn('Tormenta eléctrica', clima)          # mañana: tormenta → aviso rojo
+        self.assertEqual(p.locator('.clima-rojo').count(), 1)
+        self.assertEqual(p.locator('.inicio-acceso').count(), 6)
+        p.click('.inicio-acceso >> text=Emitir OT'); p.wait_for_url('**/#/sup/emitir')
+        # Un supervisor sin el permiso de remitos no ve ese acceso
+        s = self.abrir(usuario={'uid': 'uS2', 'email': 'funes.c@cuadrillas.app'})
+        s.goto(self.base); s.wait_for_selector('.inicio-acceso')
+        self.assertNotIn('Emitir remito', s.inner_text('.inicio-accesos'))
+
+    def test_historial_vehiculo_en_columnas(self):
+        # El historial de reparaciones se ve como la hoja del vehículo: una fila por intervención
+        p = self.abrir()
+        self.ir(p, '#/sup/vehiculos/C-397', '.tabla-rep')
+        cab = p.locator('.tabla-rep th').all_inner_texts()
+        self.assertEqual(cab[:5], ['N°', 'TURNO', 'FUERA DE SERVICIO', 'ENTREGADO', 'MOTIVO / TRABAJO REALIZADO'])
+        filas = p.locator('.tabla-rep tbody tr')
+        self.assertEqual(filas.count(), 3)
+        self.assertIn('Tren delantero', filas.nth(0).inner_text())   # lo más nuevo arriba
+
+    def test_excel(self):
+        # Cada tabla tiene su botón Excel y baja un .xlsx de verdad con lo que se ve en pantalla
+        p = self.abrir()
+        self.ir(p, '#/sup/vehiculos', '.tabla-excel button')
+        with p.expect_download(timeout=30000) as descarga:
+            p.click('.tabla-excel button')
+        d = descarga.value
+        self.assertTrue(d.suggested_filename.endswith('.xlsx'))
+        contenido = Path(d.path()).read_bytes()
+        self.assertEqual(contenido[:2], b'PK')
+        try:
+            import openpyxl
+        except ImportError:
+            return
+        import io
+        ws = openpyxl.load_workbook(io.BytesIO(contenido)).active
+        filas = list(ws.iter_rows(values_only=True))
+        self.assertGreater(len(filas), 1)
+        self.assertEqual(len(filas) - 1, p.locator('.tabla-caja table tbody tr').first.locator('xpath=ancestor::tbody/tr').count())
+
+    def test_buscador(self):
+        p = self.abrir()
+        self.ir(p, '#/sup/inicio', '.nav-buscar input')
+        p.fill('.nav-buscar input', 'c-397')
+        p.press('.nav-buscar input', 'Enter')
+        p.wait_for_url('**/#/sup/buscar/**')
+        p.wait_for_selector('.buscar-grupo')
+        self.assertIn('C-397', p.inner_text('#panel-main'))
+        p.click('.buscar-lista a >> text=C-397')
+        p.wait_for_selector('.tabla-rep')
+        # Sin acentos ni mayúsculas, y lo que no existe
+        self.ir(p, '#/sup/buscar/aparejo', '.buscar-grupo')
+        self.assertIn('Herramientas', p.inner_text('#panel-main'))
+        self.ir(p, '#/sup/buscar/zzzz-no-existe', '.vacio')
+        p.wait_for_function("document.querySelector('.vacio').innerText.includes('No se encontró')")
+
+    def test_recordatorio_para_otro_y_registro(self):
+        # El administrador le manda un recordatorio a un operario (no a sí mismo)
+        p = self.abrir()
+        self.ir(p, '#/sup/recordatorios', '[data-rec-para]')
+        p.fill('.rec-form [name=texto]', 'Llevar la pértiga a ensayo')
+        p.click('[data-rec-para] summary')
+        p.wait_for_selector('[data-rec-para-lista] input[value=uO1]')
+        p.uncheck('[data-rec-para] input[value=yo]')
+        p.check('[data-rec-para-lista] input[value=uO1]')
+        self.assertIn('Gustavo Rojo', p.inner_text('[data-rec-para-resumen]'))
+        p.click('.rec-form [type=submit]')
+        p.wait_for_function("Object.values(window.__DB['usuarios/uO1/recordatorios'] || {}).length > 0")
+        r = p.evaluate("Object.values(window.__DB['usuarios/uO1/recordatorios'])[0]")
+        self.assertEqual(r['texto'], 'Llevar la pértiga a ensayo')
+        self.assertEqual(r['de']['uid'], DUENO['uid'])
+        self.assertFalse(p.evaluate(f"Object.keys(window.__DB['usuarios/{DUENO['uid']}/recordatorios'] || {{}}).length"), 'sin tildar "Yo" no se guarda para mí')
+        # Queda en el registro de actividad
+        self.ir(p, '#/sup/registro', '.tabla-reg')
+        self.assertIn('Recordatorio enviado', p.inner_text('.tabla-reg'))
+        self.assertIn('Gustavo Rojo', p.inner_text('.tabla-reg'))
 
     def test_supervisor_sin_permiso_no_ve_remitos(self):
         p = self.abrir(usuario={'uid': 'uS2', 'email': 'funes.c@cuadrillas.app'})

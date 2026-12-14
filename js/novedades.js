@@ -4,6 +4,22 @@
 import { compararVersion } from './logica.js';
 
 export const NOVEDADES = [
+  { version: '1.26.0', fecha: '2026-12-14', nombre: 'Excel, buscador y registro', cambios: [
+    { para: 'sup', txt: 'Todas las tablas del panel tienen un botón "Excel" para bajarlas como planilla (con filtros y fechas de verdad).' },
+    { para: 'sup', txt: 'Buscador arriba del menú: encuentra líneas, OT, vehículos, herramientas, pañol y remitos.' },
+    { para: 'sup', txt: 'Recordatorios para otros: al crear uno podés elegir a qué usuarios mandárselo (le aparece "De: tu nombre").' },
+    { para: 'todos', txt: 'Si un supervisor te manda un recordatorio, aparece en tu lista con su nombre.' },
+    { para: 'admin', txt: 'Registro de actividad (Configuración): quién emitió o cerró OT, remitos, usuarios, permisos y configuración. Se puede habilitar a un supervisor.' }
+  ] },
+  { version: '1.25.1', fecha: '2026-12-14', nombre: 'Historial de vehículos en columnas', cambios: [
+    { para: 'sup', txt: 'En la ficha de cada vehículo, el historial de reparaciones se ve en columnas como en la planilla: N°, turno, fuera de servicio, entregado, motivo, taller, remito y días. Lo que sigue en el taller se marca en ámbar.' }
+  ] },
+  { version: '1.25.0', fecha: '2026-12-14', nombre: 'Pantalla de inicio', cambios: [
+    { para: 'sup', txt: 'Al entrar aparece la pantalla de Inicio: saludo, el clima de hoy y mañana con avisos para trabajo en línea (tormenta, viento, calor) y accesos grandes a lo que más se usa.' }
+  ] },
+  { version: '1.24.2', fecha: '2026-12-14', nombre: 'Menú Privados', cambios: [
+    { para: 'sup', txt: 'Nuevo grupo Privados en el menú: el Porcentaje de avance de poda pasó ahí (antes estaba en Reclamos > Poda peligrosa).' }
+  ] },
   { version: '1.24.1', fecha: '2026-12-14', nombre: 'Control de tipos', cambios: [
     { para: 'sup', txt: 'Al editar el nombre o el link de una planilla del menú ya no se pierde a qué supervisores estaba oculta.' },
     { para: 'admin', txt: 'GitHub revisa en cada cambio que el código use bien los datos (OT, remitos, usuarios…) con TypeScript.' }
