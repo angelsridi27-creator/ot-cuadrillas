@@ -4,6 +4,11 @@
 import { compararVersion } from './logica.js';
 
 export const NOVEDADES = [
+  { version: '1.36.4', fecha: '2026-12-17', nombre: 'Licencias y recierres: listado de recierres', cambios: [
+    { para: 'sup', txt: 'Licencias y recierres, vista Recierres: nueva casilla en el ranking para marcar líneas (por ejemplo, todos los tramos de un corredor) y un "Listado de recierres" con una fila por falla, las distancias de las dos puntas, el vano y la causa. Se puede copiar o bajar en CSV.' },
+    { para: 'sup', txt: 'Las dos puntas de una misma falla cuentan una sola vez, en el tramo que da la punta más cercana, y los recierres sin vano se ubican con la distancia informada.' },
+    { para: 'sup', txt: 'El titular escribe bien los nombres de las estaciones después del guion ("Ausonia – Las Playas") y la Metodología describe la escala de colores actual.' }
+  ] },
   { version: '1.36.3', fecha: '2026-12-17', nombre: 'Arreglo de ingreso', cambios: [
     { para: 'admin', txt: 'El portal vuelve a Firebase 11.0.2: comparte la memoria del navegador con la app de poda, que usa esa versión, y con la 13.5.1 se quedaba en "Cargando tu usuario". Se actualizan las dos juntas más adelante.' }
   ] },
