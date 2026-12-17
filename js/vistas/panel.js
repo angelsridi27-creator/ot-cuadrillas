@@ -15,7 +15,12 @@ import { globoRec, supRecordatorios } from './recordatorios.js';
 import { supInventario, supCargo, supAfuera, supPertigas, supPanol, supRemitosHist } from './herramientas.js';
 import { globoRem, asegurarRemitos, supRemitoNuevo, supRemitos } from './remitos.js';
 import { supDestinatarios } from './destinatarios.js';
+import { ponerActualizado } from './actualizado.js';
+import { ponerAyuda } from './ayuda.js';
+import { supCalidad } from './calidad.js';
 import { supDemo } from './demo.js';
+import { supLicencias } from './licencias.js';
+import { supFrancos } from './francos.js';
 import { kpiFijo, supPeligrosa, panelMain, supOts, supEmitir, supUsuarios, supPlanillas, supOpciones, supColores } from './gestion.js';
 import { navegar } from '../main.js';
 
@@ -35,6 +40,7 @@ const ICONOS_NAV = {
   buscar: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M20 20l-3.5-3.5',
   poda: 'M12 22V12M12 12C12 7 8 4 4 4c0 5 3 8 8 8zM12 12c0-4 3-7 8-7 0 4-3 7-8 7z',
   licencias: 'M8 2v4M16 2v4M3 9h18M5 5h14v16H5z',
+  francos: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M3 21v-1a6 6 0 0 1 12 0v1M16 3.1a4 4 0 0 1 0 7.8M21 21v-1a6 6 0 0 0-4-5.6',
   menu: 'M4 6h16M4 12h16M4 18h16',
   punto: 'M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2'
 };
@@ -74,6 +80,8 @@ function vistaSupervisor(seccion, id = '') {
     // Trabajos que hacen empresas privadas (por ahora, la certificación de poda)
     { id: 'privados', titulo: 'Privados', items: [
       ...(puede('avance') ? [['avance', 'Porcentaje de avance de poda']] : [])] },
+    // Licencias y recierres de las líneas (tablero que antes estaba solo en el Apps Script)
+    ...(puede('licencias') ? [{ id: 'licencias', solo: ['licencias', 'Licencias y recierres'], items: [] }] : []),
     ...(puede('vehiculos') ? [{ id: 'vehiculos', sec: 'Recursos', solo: ['vehiculos', 'Vehículos'], items: [] }] : []),
     { id: 'herramientas', sec: puede('vehiculos') ? '' : 'Recursos', titulo: 'Herramientas y pañol', items: [
       ...(puede('inventario') ? [['inv', 'Inventario'], ['cargo', 'A cargo de…'], ['afuera', 'Afuera y a reparar']] : []),
@@ -82,13 +90,15 @@ function vistaSupervisor(seccion, id = '') {
       // Una sola entrada "Remitos": adentro se elige entre los del portal y los históricos
       ...(puede('remitos') || puede('remitosHist') ? [[puede('remitos') ? 'remitosp' : 'remitos', `Remitos${puede('remitos') ? globoRem() : ''}`]] : []),
       ...(puede('remitos') ? [['destinatarios', 'Destinatarios']] : [])] },
+    // Licencias, francos y 63o del personal (planilla mensual del sector)
+    ...(puede('francos') ? [{ id: 'francos', solo: ['francos', 'Licencias y francos'], items: [] }] : []),
     { id: 'planillas', titulo: 'Planillas', items: [
       ...planillasVisibles().map(p => [p.url, `${esc(p.nombre || 'Planilla')} ↗`]),
       ...(puede('planillasAdmin') ? [['planillas', S.config.planillas && S.config.planillas.length ? 'Administrar planillas' : '+ Agregar planillas']] : [])] },
     { id: 'config', sec: 'Sistema', titulo: 'Configuración', items: [
       ...(puede('usuarios') ? [['usuarios', 'Usuarios']] : []), ...(puede('colores') ? [['colores', 'Colores']] : []),
       ...(puede('opciones') ? [['opciones', 'Opciones']] : []),
-      ...(puede('registro') ? [['registro', 'Registro de actividad']] : []),
+      ...(puede('registro') ? [['registro', 'Registro de actividad'], ['calidad', 'Calidad de datos']] : []),
       ...(esDueno() ? [['tecnico', 'Panel técnico'], ['errores', 'Errores registrados']] : []),
       ...(ES_PRUEBA && esDueno() ? [['demo', 'Datos de demostración']] : [])] }
   ].filter(g => g.solo || g.items.length);
@@ -146,7 +156,7 @@ function vistaSupervisor(seccion, id = '') {
   </div>`);
   // Cada tabla del panel lleva su botón para bajarla a Excel (también las que se dibujan después)
   const principal = document.getElementById('panel-main');
-  new MutationObserver(() => { ponerBotonesExcel(principal); ponerEtiquetaGrupo(principal, grupoActual); }).observe(principal, { childList: true, subtree: true });
+  new MutationObserver(() => { ponerBotonesExcel(principal); ponerEtiquetaGrupo(principal, grupoActual); ponerActualizado(principal, seccion); ponerAyuda(principal, seccion); }).observe(principal, { childList: true, subtree: true });
   // Tocar un grupo del menú abre su pantalla con todas sus opciones en tarjetas
   document.querySelectorAll('.menu-grupo > summary').forEach(sm => sm.addEventListener('click', e => {
     const gid = sm.parentElement.dataset.grupo;
@@ -166,6 +176,8 @@ function vistaSupervisor(seccion, id = '') {
       : 'Tu usuario no tiene acceso a esta sección.'} Pedile al administrador que lo revise.</span></div>`);
   }
   if (seccion === 'recordatorios') return supRecordatorios();
+  if (seccion === 'licencias') return supLicencias();
+  if (seccion === 'francos') return supFrancos(id);
   if (seccion === 'registro') return supRegistro();
   if (seccion === 'inv') return supInventario(id);
   if (seccion === 'cargo') return supCargo(id);
@@ -176,6 +188,7 @@ function vistaSupervisor(seccion, id = '') {
   if (seccion === 'remito') return supRemitoNuevo();
   if (seccion === 'remitosp') return supRemitos(id);
   if (seccion === 'destinatarios') return supDestinatarios();
+  if (seccion === 'calidad') return supCalidad();
   if (seccion === 'emitir') return supEmitir();
   if (seccion === 'usuarios') return supUsuarios();
   if (seccion === 'colores') return supColores();
@@ -216,6 +229,7 @@ const DESC_SECCION = {
   usuarios: 'Altas, roles y permisos de cada usuario.',
   colores: 'Colores de los estados en las OT y el mapa.',
   registro: 'Quién hizo qué y cuándo: OT, remitos, usuarios, permisos y configuración.',
+  calidad: 'Lo que está incompleto o mal escrito en las planillas y no se ve bien en el portal.',
   opciones: 'Ajustes generales del portal.',
   tecnico: 'Versión de cada usuario, errores, sincronizaciones y copias de seguridad.',
   errores: 'Lo que falló en el portal de cada usuario, con la pantalla y la versión.',

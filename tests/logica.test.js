@@ -148,6 +148,16 @@ describe('Permisos', () => {
     assert.equal(L.puedeVer({ permisos: { habilitados: ['remitosHist'] } }, 'remitosHist', false), true);
     assert.equal(L.puedeVer({}, 'remitosHist', true), true);
   });
+  test('licencias del personal: ver y cargar se habilitan uno por uno; quien carga también ve', () => {
+    assert.equal(L.puedeVer({}, 'francos', false), false);
+    assert.equal(L.puedeVer({}, 'francosCargar', false), false);
+    assert.equal(L.puedeVer({ permisos: { habilitados: ['francos'] } }, 'francos', false), true);
+    assert.equal(L.puedeVer({ permisos: { habilitados: ['francos'] } }, 'francosCargar', false), false);
+    assert.equal(L.puedeVer({ permisos: { habilitados: ['francosCargar'] } }, 'francos', false), true);
+    assert.equal(L.puedeVer({}, 'francosCargar', true), true);
+    // Cargar licencias y francos: por ahora solo el administrador, aunque se lo hayan habilitado a alguien
+    assert.equal(L.puedeVer({ permisos: { habilitados: ['francosCargar'] } }, 'francosCargar', false), false);
+  });
   test('el administrador ve todo', () => {
     assert.equal(L.puedeVer({ permisos: { ocultos: ['inventario'] } }, 'inventario', true), true);
     assert.equal(L.puedeVer({}, 'remitos', true), true);
@@ -400,4 +410,66 @@ test('comparar versiones del aviso de actualización', () => {
   assert.equal(compararVersiones('1.30.0', '1.30.0'), 0);
   assert.equal(compararVersiones('1.30.1', '1.30.0'), 1);
   assert.equal(compararVersiones('2.0.0', '1.99.9'), 1);
+});
+
+describe('Licencias, francos y 63o', () => {
+  test('marcar un día o un rango, en cualquier orden', () => {
+    assert.equal(L.marcarDias('.......', 2, 2, 'L'), '.L.....');
+    assert.equal(L.marcarDias('.......', 5, 3, 'F'), '..FFF..');
+    assert.equal(L.marcarDias('..PP...', 2, 5, 'L'), '.LLLL..');
+  });
+  test('volver a marcar lo mismo lo borra; "." borra', () => {
+    assert.equal(L.marcarDias('..FFF..', 3, 5, 'F'), '.......');
+    assert.equal(L.marcarDias('..FFF..', 2, 5, 'F'), '.FFFF..');   // no todos tenían F: se completa
+    assert.equal(L.marcarDias('.LLPV..', 1, 7, '.'), '.......');
+  });
+  test('en los feriados no se marca, pero sí se borra', () => {
+    assert.equal(L.marcarDias('.......', 1, 5, 'L', '..F....'), 'LL.LL..');
+    assert.equal(L.marcarDias('..L....', 1, 5, '.', '..F....'), '.......');
+  });
+  test('fuera del mes no hace nada', () => {
+    assert.equal(L.marcarDias('...', 3, 9, 'P'), '..P');
+    assert.equal(L.marcarDias('...', 0, 1, 'P'), 'P..');
+  });
+  test('totales y textos', () => {
+    assert.deepEqual(L.contarFrancos('LLF.PV..L'), { L: 3, F: 1, P: 1, V: 1 });
+    assert.equal(L.idMes('2027-03-31'), '2027-03');
+    assert.equal(L.textoDias(7, 3), '3 al 7');
+    assert.equal(L.textoDias(4, 4), '4');
+    assert.equal(L.TIPOS_FRANCOS.map(t => t.id).join(''), 'LFPV');
+  });
+});
+
+import { controlCalidad } from '../js/logica.js';
+test('control de calidad de datos', () => {
+  const c = controlCalidad({
+    flota: [{ interno: '1', itvVto: '2027-01-01' }, { interno: '2', itvVto: '' }, { interno: '3', cat: 'baja' }],
+    htas: [{ c: 'A', u: 'RAT - Córdoba / Depósito', e: 'OPERATIVO' }, { c: 'B', u: '', e: 'OPERATIVO' }, { c: 'C', u: 'Lugar raro', e: 'OPERATIVO' },
+      { c: 'D', u: '', e: 'BAJA' }, { c: 'P', u: 'RAT - Córdoba / Depósito', pertiga: true, e: 'OPERATIVO' }],
+    ubicaciones: ['RAT - Córdoba / Depósito'],
+    reclamos: [{ tipo: 'poda', linea: 'X', lineas: [] }, { tipo: 'poda', linea: 'X', lineas: [] }, { tipo: 'poda', linea: 'Y', lineas: [1] }, { tipo: 'poda', linea: 'Z', lineas: [1], pos: [1, 2] }],
+    termo: { activos: [{ nombre: 'ET 1', pend: [{ r: 'Grapa', p: '' }, { r: 'Otro', p: 'inmediato' }] }] }
+  });
+  const por = Object.fromEntries(c.map(x => [x.id, x.filas]));
+  assert.deepEqual(por.itv.map(f => f[0]), ['2']);
+  assert.deepEqual(por.ubic.map(f => f[0]), ['B', 'C']);
+  assert.deepEqual(por.ensayo.map(f => f[0]), ['P']);
+  assert.deepEqual(por.equiv, [['X', 'Poda', '2']]);
+  assert.deepEqual(por.punto, [['Y', 'Poda', '1']]);
+  assert.deepEqual(por.termoPri, [['ET 1', 'Grapa', '']]);
+});
+
+import { tendenciaDT } from '../js/logica.js';
+test('tendencia del ΔT por punto', () => {
+  const t = tendenciaDT([
+    { f: '2023-05-10', sn: true },
+    { f: '2023-06-01', a: '41', r: 'Morseto', dt: 10 }, { f: '2024-06-01', a: '41', r: 'Morseto', dt: 19.5, pend: true },
+    { f: '2024-06-01', a: '7', r: 'Grapa', dt: 30 }, { f: '2025-01-01', r: 'Seccionador', dt: 5 }, { f: 's/fecha', a: '9', dt: 50 }
+  ]);
+  assert.equal(t.length, 3);
+  assert.equal(t[0].punto, 'Apoyo/vano 41');
+  assert.equal(t[0].cambio, 9.5);
+  assert.equal(t[0].pend, true);
+  assert.deepEqual(t[0].serie.map(s => s.dt), [10, 19.5]);
+  assert.equal(t.find(p => p.punto === 'Seccionador').cambio, null);
 });

@@ -31,12 +31,46 @@ async function supTecnico() {
 
 async function pintarTecnico() {
   const caja = document.querySelector('[data-tecnico]'); if (!caja) return;
-  const [conexiones, errores, estado] = await Promise.all([
+  const [conexiones, errores, estado, consumo] = await Promise.all([
     db.listarConexiones().catch(e => ({ error: e.message })),
     db.listarErrores().catch(e => ({ error: e.message })),
-    db.leerEstadoTecnico().catch(e => ({ error: e.message }))
+    db.leerEstadoTecnico().catch(e => ({ error: e.message })),
+    db.leerConsumo().catch(e => ({ error: e.message }))
   ]);
-  caja.innerHTML = [tarjetaVersiones(conexiones), tarjetaErrores(errores), tarjetaDatos(estado), tarjetaScript(estado)].join('');
+  caja.innerHTML = [tarjetaConsumo(consumo), tarjetaVersiones(conexiones), tarjetaErrores(errores), tarjetaDatos(estado), tarjetaScript(estado)].join('');
+}
+
+/** Consumo del plan gratis: minutos de Apps Script (total y por tarea). Las lecturas de Firestore, en la consola. */
+function tarjetaConsumo(c) {
+  const consola = `https://console.firebase.google.com/project/${ES_PRUEBA ? 'ot-cuadrillas-prueba' : 'ot-cuadrillas'}/firestore/usage`;
+  const pieFs = `<p class="chico">Lecturas y escrituras de la base: Google no deja consultarlas por programa en el plan gratis. Se ven en la
+    <a href="${consola}" target="_blank" rel="noopener">consola de Firebase → Firestore → Uso ↗</a> (límite diario: 50.000 lecturas y 20.000 escrituras).</p>`;
+  if (c && c.error) return `<section class="tarjeta"><h2>Consumo del plan gratis</h2><p class="error">${esc(c.error)}</p>${pieFs}</section>`;
+  if (!c || !(c.script || c.errorScript)) return `<section class="tarjeta"><h2>Consumo del plan gratis</h2>
+    <p>${punto('amarillo')} Todavía no llegó el consumo de Apps Script. Se ve acá cuando esté instalado <b>ConsumosPortal.gs</b>.</p>${pieFs}</section>`;
+  const lim = (c.limites && c.limites.minutosScript) || 90;
+  const s = c.script;
+  if (!s) return `<section class="tarjeta"><h2>Consumo del plan gratis</h2><p class="error chico">Apps Script: ${esc(c.errorScript)}</p>${pieFs}</section>`;
+  const pct = Math.min(100, Math.round(s.ult24 / lim * 100));
+  const color = pct >= 90 ? '#B3261E' : pct >= 70 ? '#E8A33D' : '#17734A';
+  const max = Math.max(1, ...(s.dias || []));
+  const num = x => String(x).replace('.', ',');
+  const tareas = (s.tareas || []).filter(t => t.min24 > 0 || t.min7 > 0);
+  return `<section class="tarjeta"><h2>Consumo del plan gratis</h2>
+    <p class="chico gris">Minutos de tareas automáticas de Apps Script. El plan gratis de Gmail permite ${lim} por día, para todos los scripts de tu cuenta juntos;
+      si se pasan, las tareas se cortan con el error "Service using too much computer time" y quedan datos sin sincronizar. Revisado ${fechaHora(c.ms)} (${hace(c.ms)}).</p>
+    ${pct >= 70 ? `<p class="nota">${punto(pct >= 100 ? 'rojo' : 'amarillo')} ${pct >= 100 ? 'Se pasó el límite diario: algunas tareas se están cortando.' : 'Se está acercando al límite diario.'} Abajo está qué tarea consume más.</p>` : ''}
+    <div class="cons-fila">
+      <div class="cons-cab"><b>Últimas 24 h</b><span>${num(s.ult24)} min de ${lim} min · <b style="color:${color}">${Math.round(s.ult24 / lim * 100)} %</b></span></div>
+      <div class="cons-barra"><i style="width:${pct}%;background:${color}"></i></div>
+      ${s.dias && s.dias.length ? `<div class="cons-dias" title="Últimos 7 días">${s.dias.map(v => `<i style="height:${Math.max(2, Math.round(v / max * 26))}px;${v > lim ? 'background:#B3261E;opacity:.8' : ''}" title="${num(v)} min"></i>`).join('')}<span class="chico gris">7 días</span></div>` : ''}
+    </div>
+    ${tareas.length ? `<div class="tabla-caja"><table class="tabla"><thead><tr><th>Tarea (función)</th><th>Minutos 24 h</th><th>Corridas 24 h</th><th>Promedio</th><th>Fallaron</th><th>Minutos 7 días</th></tr></thead><tbody>
+      ${tareas.map(t => `<tr><td class="mono negrita">${esc(t.funcion)}</td><td><b>${num(t.min24)}</b> <span class="chico gris">(${Math.round(t.min24 / Math.max(s.ult24, 0.1) * 100)} %)</span></td>
+        <td>${t.n24}</td><td>${t.n24 ? num(Math.round(t.min24 / t.n24 * 60)) + ' s' : '—'}</td><td>${t.fallas24 ? `<b class="texto-rojo">${t.fallas24}</b>` : '0'}</td><td>${num(t.min7)}</td></tr>`).join('')}
+    </tbody></table></div>` : ''}
+    ${pieFs}
+  </section>`;
 }
 
 function tarjetaVersiones(lista) {

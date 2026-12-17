@@ -346,12 +346,15 @@ export const PERMISOS_PANEL = [
   { grupo: 'Privados', items: [['avance', 'Porcentaje de avance de poda']] },
   { grupo: 'Vehículos', items: [['vehiculos', 'Vehículos']] },
   { grupo: 'Herramientas y pañol', items: [['inventario', 'Inventario (herramientas, a cargo de, afuera)'], ['pertigas', 'Pértigas'], ['panol', 'Stock del pañol'], ['remitosHist', 'Remitos históricos'], ['remitos', 'Emitir remitos (registra en las planillas)']] },
-  { grupo: 'Otros', items: [['appPoda', 'App de poda'], ['licencias', 'Tablero de licencias']] }
+  { grupo: 'Personal', items: [['francos', 'Ver licencias, francos y 63o del personal'], ['francosCargar', 'Cargar licencias, francos, 63o y feriados']] },
+  { grupo: 'Otros', items: [['appPoda', 'App de poda'], ['licencias', 'Licencias y recierres']] }
 ];
 
 /** ¿Un perfil puede ver una parte del panel? (dueno = la cuenta de administrador, ve todo) */
 // Permisos que hay que habilitar uno por uno (por defecto, nadie los tiene salvo el administrador)
-export const PERMISOS_OPT_IN = ['remitos', 'remitosHist', 'registro'];
+export const PERMISOS_OPT_IN = ['remitos', 'remitosHist', 'registro', 'francos', 'francosCargar'];
+// Por ahora solo el administrador (no se pueden habilitar a nadie más; las reglas de la base también lo frenan)
+export const PERMISOS_SOLO_ADMIN = ['francosCargar'];
 
 /**
  * @param {Perfil|null} perfil
@@ -361,7 +364,11 @@ export const PERMISOS_OPT_IN = ['remitos', 'remitosHist', 'registro'];
  */
 export function puedeVer(perfil, clave, dueno) {
   if (dueno) return true;
-  if (PERMISOS_OPT_IN.includes(clave)) return ((perfil && perfil.permisos && perfil.permisos.habilitados) || []).includes(clave);
+  if (PERMISOS_SOLO_ADMIN.includes(clave)) return false;
+  const habilitados = (perfil && perfil.permisos && perfil.permisos.habilitados) || [];
+  // Quien puede cargar licencias y francos también las ve
+  if (clave === 'francos' && habilitados.includes('francosCargar')) return true;
+  if (PERMISOS_OPT_IN.includes(clave)) return habilitados.includes(clave);
   const ocultos = (perfil && perfil.permisos && perfil.permisos.ocultos) || [];
   return !ocultos.includes(clave);
 }
@@ -744,4 +751,138 @@ export function coincideBusqueda(texto, q) {
   if (!palabras.length) return false;
   const t = normalizar(texto);
   return palabras.every(p => t.includes(p));
+}
+
+// ---------------- Licencias, francos y 63o del personal ----------------
+// Cada mes es un documento francos/{AAAA-MM}: por agente, un texto con un carácter por día
+// ('.' nada, 'L' licencia anual, 'F' franco compensatorio, 'P' permiso 63 "o", 'V' días de viaje)
+// y "fer" con 'F' en los días feriados. Lo sincroniza con la planilla el Apps Script FrancosSync.gs.
+
+/** Tipos que se cargan, con el mismo color que la leyenda de la planilla */
+export const TIPOS_FRANCOS = [
+  { id: 'L', nombre: 'Licencia anual', corto: 'LA', color: '#FFFF00', tinta: '#3D3A00' },
+  { id: 'F', nombre: 'Franco compensatorio', corto: 'FC', color: '#92D050', tinta: '#173300' },
+  { id: 'P', nombre: 'Permiso 63 "o"', corto: '63o', color: '#FF0000', tinta: '#FFFFFF' },
+  { id: 'V', nombre: 'Días de viaje', corto: 'Viaje', color: '#BFBFBF', tinta: '#1E1E1E' }
+];
+/** Color de los feriados (el de las columnas de feriado de la planilla) */
+export const COLOR_FERIADO = '#F7CAAC';
+
+/**
+ * Marca un tipo en los días desde..hasta (1 a n, en cualquier orden) de un agente.
+ * Si todos esos días ya tenían ese tipo, se borran (tocar de nuevo deshace). tipo '.' borra.
+ * @param {string} texto  un carácter por día
+ * @param {number} desde
+ * @param {number} hasta
+ * @param {string} tipo  'L', 'F', 'P', 'V' o '.'
+ * @param {string} [feriados]  'F' en los días feriados: ahí no se marca (salvo para borrar)
+ * @returns {string}
+ */
+export function marcarDias(texto, desde, hasta, tipo, feriados = '') {
+  const a = Math.min(desde, hasta) - 1, b = Math.max(desde, hasta) - 1;
+  const chars = String(texto || '').split('');
+  const dias = [];
+  for (let i = a; i <= b && i < chars.length; i++) if (i >= 0 && (tipo === '.' || feriados.charAt(i) !== 'F')) dias.push(i);
+  const todos = tipo !== '.' && dias.length > 0 && dias.every(i => chars[i] === tipo);
+  dias.forEach(i => { chars[i] = todos ? '.' : tipo; });
+  return chars.join('');
+}
+
+/**
+ * Cuántos días de cada tipo tiene un agente en un mes.
+ * @param {string} texto
+ * @returns {{L: number, F: number, P: number, V: number}}
+ */
+export function contarFrancos(texto) {
+  const c = { L: 0, F: 0, P: 0, V: 0 };
+  for (const ch of String(texto || '')) if (ch in c) c[ch]++;
+  return c;
+}
+
+/** Id de mes ('2027-03') de una fecha ISO o Date */
+export function idMes(fecha) {
+  const d = fecha instanceof Date ? fecha : new Date(String(fecha) + 'T12:00:00');
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+}
+
+/** Días en texto para el registro de actividad: "3 al 7" o "12" */
+export function textoDias(desde, hasta) {
+  const a = Math.min(desde, hasta), b = Math.max(desde, hasta);
+  return a === b ? String(a) : `${a} al ${b}`;
+}
+
+/**
+ * Control de calidad de datos (desde 1.34.0): lo que está mal o incompleto en las planillas y hace que el
+ * portal muestre menos de lo que debería. Cada control devuelve { id, titulo, ayuda, planilla, filas: [[...], ...], columnas }.
+ * @param {{ flota?: any[], htas?: any[], ubicaciones?: string[], reclamos?: any[], termo?: any }} d
+ */
+export function controlCalidad({ flota, htas, ubicaciones, reclamos, termo } = {}) {
+  const out = [];
+  if (flota) {
+    const sinItv = flota.filter(v => v.cat !== 'baja' && !/^\d{4}-\d{2}-\d{2}$/.test(v.itvVto || ''));
+    out.push({ id: 'itv', titulo: 'Vehículos sin fecha de vencimiento de ITV', planilla: 'Hoja de cada vehículo (LISTADO DE VEHÍCULO RAT NUEVO)',
+      ayuda: 'Sin la fecha, el portal no puede avisar cuándo vence y el vehículo figura como "no apto".',
+      columnas: ['Interno', 'Patente', 'Vehículo', 'Asignado'],
+      filas: sinItv.map(v => [v.interno || '', v.patente || '', [v.tipo, v.modelo].filter(Boolean).join(' '), v.asignada || v.ubicacion || '']) });
+  }
+  if (htas) {
+    const conocidas = new Set((ubicaciones || []).map(u => String(u).trim().toUpperCase()));
+    const activas = htas.filter(h => String(h.e || '').toUpperCase() !== 'BAJA');
+    const sinU = activas.filter(h => !String(h.u || '').trim());
+    const rara = conocidas.size ? activas.filter(h => String(h.u || '').trim() && !conocidas.has(String(h.u).trim().toUpperCase())) : [];
+    out.push({ id: 'ubic', titulo: 'Herramientas sin ubicación o con una ubicación que no está en la lista', planilla: 'Inventario Htas',
+      ayuda: 'No aparecen bien en "A cargo de…" ni en "Afuera y a reparar". La lista de ubicaciones válidas está en la hoja Configuraciones.',
+      columnas: ['Código', 'Herramienta', 'Ubicación cargada'],
+      filas: [...sinU.map(h => [h.c || '', h.d || '', '(vacía)']), ...rara.map(h => [h.c || '', h.d || '', h.u])] });
+    const pt = activas.filter(h => h.pertiga && !h.fe && !h.vto);
+    if (pt.length) out.push({ id: 'ensayo', titulo: 'Pértigas sin fecha de ensayo', planilla: 'Inventario Htas (pértigas)',
+      ayuda: 'Sin la fecha del último ensayo no se sabe si están vigentes.', columnas: ['Código', 'Pértiga', 'Dónde está'],
+      filas: pt.map(h => [h.c || '', h.d || '', h.u || '']) });
+  }
+  if (reclamos) {
+    const sinLinea = new Map(), sinPunto = new Map();
+    for (const r of reclamos) {
+      const nombre = r.et || r.linea || '(sin nombre)';
+      const clave = (r.tipo === 'termo' ? 'Termografía' : 'Poda') + '|' + nombre;
+      const ubicada = r.et ? r.etIdx >= 0 : (r.lineas && r.lineas.length);
+      if (!ubicada) sinLinea.set(clave, (sinLinea.get(clave) || 0) + 1);
+      else if (!r.et && !r.pos) sinPunto.set(clave, (sinPunto.get(clave) || 0) + 1);
+    }
+    const filas = m => [...m.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => { const [t, nom] = k.split('|'); return [nom, t, String(n)]; });
+    out.push({ id: 'equiv', titulo: 'Líneas o E.T. de los reclamos que no se encuentran en el mapa', planilla: 'RelevamientoCBA, APP_Poda y RAT - Termografía',
+      ayuda: 'El nombre no coincide con ninguna línea o E.T. del mapa (por ejemplo, está escrito de otra forma). Esos reclamos no se dibujan.',
+      columnas: ['Línea o E.T. como está escrita', 'Tipo', 'Reclamos'], filas: filas(sinLinea) });
+    out.push({ id: 'punto', titulo: 'Reclamos sin ubicación exacta (se dibujan en el medio de la línea)', planilla: 'RelevamientoCBA (piquetes) y APP_Poda',
+      ayuda: 'La línea se encontró, pero el vano o piquete no tiene coordenadas en el relevamiento.',
+      columnas: ['Línea', 'Tipo', 'Reclamos'], filas: filas(sinPunto) });
+  }
+  if (termo && termo.activos) {
+    const sinPri = [];
+    for (const a of termo.activos) for (const p of a.pend || []) if (!p.p) sinPri.push([a.nombre || '', p.r || '', p.f || '']);
+    if (sinPri.length) out.push({ id: 'termoPri', titulo: 'Puntos calientes sin prioridad', planilla: 'RAT - Termografía',
+      ayuda: 'Sin prioridad no se sabe si son de mantenimiento inmediato, programado o preventivo; en el mapa salen como baja.',
+      columnas: ['Línea o E.T.', 'Reclamo', 'Fecha'], filas: sinPri });
+  }
+  return out;
+}
+
+/**
+ * Tendencia del ΔT de cada punto de una línea o E.T. (desde 1.35.0). Agrupa las mediciones por apoyo o vano
+ * (y elemento, si no hay apoyo) y las ordena por fecha. cambio = último ΔT − primero (solo con 2 o más mediciones).
+ * @param {{f?: string, a?: string, r?: string, dt?: number|null, sn?: boolean, pend?: boolean}[]} filas
+ */
+export function tendenciaDT(filas) {
+  const g = new Map();
+  for (const x of filas || []) {
+    if (x.sn || x.dt == null || isNaN(Number(x.dt)) || !/^\d{4}-\d{2}-\d{2}$/.test(x.f || '')) continue;
+    const punto = String(x.a || '').trim() ? 'Apoyo/vano ' + String(x.a).trim() : String(x.r || 'Sin apoyo').trim();
+    const k = punto.toUpperCase();
+    if (!g.has(k)) g.set(k, { punto, elemento: x.r || '', serie: [] });
+    g.get(k).serie.push({ f: x.f, dt: Number(x.dt), pend: !!x.pend });
+  }
+  return [...g.values()].map(p => {
+    p.serie.sort((a, b) => a.f.localeCompare(b.f));
+    const n = p.serie.length, ult = p.serie[n - 1];
+    return { ...p, ultimo: ult.dt, ultimaFecha: ult.f, pend: ult.pend, cambio: n > 1 ? Math.round((ult.dt - p.serie[0].dt) * 10) / 10 : null };
+  }).sort((a, b) => (b.cambio ?? -1e9) - (a.cambio ?? -1e9) || b.ultimo - a.ultimo);
 }

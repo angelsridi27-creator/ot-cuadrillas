@@ -10,7 +10,7 @@ import {
   doc, getDoc, getDocs, setDoc, updateDoc, onSnapshot as onSnapshotFb, collection, query, where,
   writeBatch, serverTimestamp, deleteField, deleteDoc, addDoc, orderBy, limit
 } from 'firebase/firestore';
-import { firebaseConfig, CORREO_ADMIN, DOMINIO_USUARIOS, URL_ADMIN_USUARIOS, ES_PRUEBA, NOMBRE_DUENO, CLAVE_APP_CHECK } from './config.js';
+import { firebaseConfig, CORREO_ADMIN, DOMINIO_USUARIOS, URL_ADMIN_USUARIOS, ES_PRUEBA, NOMBRE_DUENO, CLAVE_APP_CHECK, URL_FRANCOS_SCRIPT } from './config.js';
 
 // Escuchas en vivo: si una falla y nadie la atiende (o falla por algo que no sea un permiso esperado),
 // se avisa al registro de errores (js/errores.js) además de llamar al manejador propio.
@@ -791,11 +791,76 @@ export async function marcarRemitoFirmado(id, quien) {
   anotar('Remito firmado', nro, id);
 }
 
+// ---------------- Licencias, francos y 63o del personal ----------------
+// francos/indice: lista de meses y estado de la sincronización (lo escribe el Apps Script FrancosSync.gs).
+// francos/{AAAA-MM}: el mes. El portal solo cambia las marcas (m.<agente>), los feriados (fer), act y por.
+
+/**
+ * @param {(d: FrancosIndice|null) => void} cb
+ * @param {(e: any) => void} [onError]
+ */
+export function escucharFrancosIndice(cb, onError) {
+  return onSnapshot(doc(db, 'francos', 'indice'), s => cb(s.exists() ? /** @type {FrancosIndice} */ (s.data()) : null), onError || (() => {}));
+}
+
+/**
+ * @param {string} mes  '2027-03'
+ * @param {(d: FrancosMes|null, pendiente: boolean) => void} cb
+ * @param {(e: any) => void} [onError]
+ */
+export function escucharFrancosMes(mes, cb, onError) {
+  return onSnapshot(doc(db, 'francos', mes), { includeMetadataChanges: true },
+    s => cb(s.exists() ? /** @type {FrancosMes} */ ({ id: s.id, ...s.data() }) : null, !!(s.metadata && s.metadata.hasPendingWrites)),
+    onError || (() => {}));
+}
+
+/**
+ * Lee un mes una sola vez (para el PDF del año).
+ * @param {string} mes
+ * @returns {Promise<FrancosMes|null>}
+ */
+export async function leerFrancosMes(mes) {
+  const s = await getDoc(doc(db, 'francos', mes));
+  return s.exists() ? /** @type {FrancosMes} */ ({ id: s.id, ...s.data() }) : null;
+}
+
+/**
+ * Guarda marcas de uno o varios agentes y/o los feriados de un mes.
+ * @param {string} mes
+ * @param {{m?: Object<string, string>, fer?: string}} cambios
+ * @param {string} detalle  para el registro de actividad
+ */
+export function guardarFrancos(mes, cambios, detalle) {
+  /** @type {Object<string, any>} */
+  const upd = { act: serverTimestamp(), por: String((autor && autor.nombre) || (auth.currentUser && auth.currentUser.email) || '').slice(0, 80) };
+  Object.entries(cambios.m || {}).forEach(([id, txt]) => { upd['m.' + id] = txt; });
+  if (typeof cambios.fer === 'string') upd.fer = cambios.fer;
+  anotar(typeof cambios.fer === 'string' ? 'Feriados cambiados' : 'Licencias y francos cargados', detalle, 'francos/' + mes);
+  return updateDoc(doc(db, 'francos', mes), upd);
+}
+
+/**
+ * Le pide al script de la planilla de francos que sincronice (web app de FrancosSync.gs).
+ *   'actualizar': la planilla pasa al portal (y lo del portal a la planilla). Es el botón "Actualizar".
+ *   'subir': solo lo cargado en el portal pasa a la planilla (se llama solo después de cada carga).
+ * @param {'actualizar'|'subir'} accion
+ * @param {string} [mes]  mes que se está viendo (se revisa siempre al actualizar)
+ * @returns {Promise<{ok: boolean, msg: string, ocupado?: boolean}>}
+ */
+export async function sincronizarFrancos(accion, mes) {
+  if (!URL_FRANCOS_SCRIPT) throw new Error('Falta publicar el script de la planilla de francos.');
+  if (!auth.currentUser) throw new Error('Sin sesión.');
+  const token = await auth.currentUser.getIdToken();
+  const resp = await fetch(URL_FRANCOS_SCRIPT, { method: 'POST', body: JSON.stringify({ accion, mes: mes || '', token }) });
+  const r = await resp.json();
+  return { ok: !!r.ok, msg: String(r.msg || ''), ocupado: !!r.ocupado };
+}
+
 // ---------------- Datos de demostración (solo entorno de prueba) ----------------
 // data/demo.json tiene datos ficticios: { colección: { id: datos } } (inv e inv_hist incluidos).
 // Nunca corre contra la base real: además de este control, la base real no tiene reglas que lo permitan.
 
-const COLECCIONES_DEMO = ['reclamos', 'ots', 'poda_tramos', 'poda_revisar', 'lineas', 'config', 'portal', 'termo_hist',
+const COLECCIONES_DEMO = ['tecnico', 'reclamos', 'ots', 'poda_tramos', 'poda_revisar', 'lineas', 'config', 'portal', 'termo_hist',
   'veh_hist', 'inv', 'inv_hist', 'remitos', 'remitos_hist', 'destinatarios', 'avisos'];
 
 function soloPrueba() {
@@ -894,6 +959,28 @@ const msDe = f => !f ? 0 : typeof f.toDate === 'function' ? f.toDate().getTime()
 export async function listarConexiones() {
   const s = await getDocs(collection(db, 'conexiones'));
   return s.docs.map(d => /** @type {Conexion} */ ({ uid: d.id, ...d.data(), ms: msDe(d.data().fecha) })).sort((a, b) => b.ms - a.ms);
+}
+
+/**
+ * Última vez que cambió un dato que viene de una planilla (para el "Actualizado" de cada pantalla).
+ * fuente: 'doc:col/id' (un documento con campo actualizado) o 'col:coleccion' (el más reciente de la colección).
+ * @returns {Promise<number>} milisegundos, o 0 si no se sabe
+ */
+export async function ultimoCambio(fuente) {
+  const [tipo, ruta] = fuente.split(':');
+  if (tipo === 'doc') {
+    const [c, id] = ruta.split('/');
+    const s = await getDoc(doc(db, c, id));
+    return s.exists() ? msDe(s.data().actualizado) : 0;
+  }
+  const s = await getDocs(query(collection(db, ruta), orderBy('actualizado', 'desc'), limit(1)));
+  return s.empty ? 0 : msDe(s.docs[0].data().actualizado);
+}
+
+/** Consumo del plan gratis que deja el Apps Script (ConsumosPortal.gs) en tecnico/consumo. */
+export async function leerConsumo() {
+  const s = await getDoc(doc(db, 'tecnico', 'consumo'));
+  return s.exists() ? { ...s.data(), ms: msDe(s.data().fecha) } : null;
 }
 
 /** Estado que deja el Apps Script (PanelTecnico.gs) y la última vez que cambió cada dato que trae. */

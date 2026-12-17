@@ -16,6 +16,7 @@ Requiere:        pip install playwright  y  python -m playwright install chromiu
 Variables opcionales:
   CHROME_PATH    usar un Chrome ya instalado en lugar del de Playwright
   PDF_LIB_LOCAL  ruta a una copia de pdf-lib.esm.js, para correr sin internet
+  D3_LOCAL       ruta a una copia de d3.min.js (tablero de licencias), para correr sin internet
 """
 import functools
 import json
@@ -40,7 +41,28 @@ CLIMA_FALSO = {'current': {'temperature_2m': 27.4, 'weather_code': 2},
                          'wind_gusts_10m_max': [35, 62]}}
 SECCIONES = ['inicio', 'ots', 'emitir', 'planillas', 'mapa', 'peligrosa', 'avance', 'termo', 'vehiculos', 'inv', 'cargo',
              'afuera', 'pertigas', 'panol', 'remito', 'remitosp', 'remitos', 'usuarios', 'colores', 'opciones',
-             'recordatorios', 'errores', 'tecnico', 'novedades', 'g-cuadrillas', 'g-reclamos', 'g-herramientas', 'g-config', 'g-planillas', 'g-privados', 'registro', 'buscar']
+             'recordatorios', 'errores', 'tecnico', 'novedades', 'g-cuadrillas', 'g-reclamos', 'g-herramientas', 'g-config', 'g-planillas', 'g-privados', 'registro', 'buscar', 'licencias', 'francos']
+
+
+def _licencias_falsas():
+    """Lo que devuelve el Apps Script del tablero con ?datos=1: filas con índices de sus trazas y "ln"
+    con el nombre de cada traza. Se dan las trazas en orden inverso, para probar que el portal las pasa
+    a las de data/geo.json por el nombre."""
+    nombres = [l['n'] for l in json.loads((RAIZ / 'data' / 'geo.json').read_text(encoding='utf-8'))['lines']]
+    ln = list(reversed(nombres)) + ['LAT 66 KV TRAZA QUE NO ESTÁ EN EL PORTAL']
+    filas, rec = [], []
+    for k in range(240):
+        i = (k * 7) % len(nombres)
+        filas.append([k * 8, k % 2, 0.25 + (k % 5) * 0.3, 0, [i], 0, ln[i], str(4800 + k)])
+    filas.append([10, 0, 0.5, 0, [len(ln) - 1], 0, 'LAT SIN TRAZA', '9999'])
+    for k in range(60):
+        i = (k * 11) % len(nombres)
+        rec.append([1800 + k * 5, k % 2, 0, 0, [i], 0, ln[i], 'E' + str(k + 1),
+                    {'h': '10:15', 'e': 'MALVIN', 'o': '#', 'nv': 'D132KV LAT PRUEBA RE', 'f': 'RE', 'km': 12.5,
+                     'pct': None, 'd': 'MALVINAS', 'p': None, 'x': False, 'lg': 40.2}])
+    return {'rows': filas, 'cats': ['F/S', 'REE'], 'ests': ['Verificada', 'Pendiente', 'NO'], 'd0': '2021-01-01',
+            'sinFecha': 0, 'sinCan': 3, 'sinVer': 5, 'rec': {'rows': rec, 'sinFecha': 0, 'eventos': 60}, 'recError': '',
+            'generated': '15/12/2026 a las 02:10', 'ln': ln}
 
 
 class _Servidor(http.server.SimpleHTTPRequestHandler):
@@ -101,6 +123,11 @@ class PruebasDePantalla(unittest.TestCase):
             return route.fulfill(body='', content_type='text/css')
         if url.startswith('https://api.open-meteo.com/'):   # clima de mentira para la pantalla de inicio
             return route.fulfill(body=json.dumps(CLIMA_FALSO), content_type='application/json')
+        if url.startswith('https://script.google.com/macros/') and 'datos=1' in url:   # datos del tablero de licencias
+            return route.fulfill(body=json.dumps(_licencias_falsas()), content_type='application/json')
+        if url.startswith('https://cdnjs.cloudflare.com/ajax/libs/d3/'):   # d3 del tablero de licencias
+            local = os.environ.get('D3_LOCAL')
+            return route.fulfill(path=local, content_type='text/javascript') if local else route.continue_()
         if any(h in url for h in PROHIBIDOS):
             self.prohibidos.append(url)
         return route.abort()
@@ -167,6 +194,115 @@ class PruebasDePantalla(unittest.TestCase):
                 self.assertNotIn('Cargando…', texto)
                 self.assertGreater(len(texto.strip()), 20)
         self.assertEqual(p.locator('a[href="#/sup/demo"]').count(), 0, 'Datos de demostración no debe estar en el portal real')
+
+    def test_licencias_y_recierres(self):
+        p = self.abrir()
+        self.ir(p, '#/sup/licencias')
+        marco = p.frame_locator('iframe.licencias-marco')
+        marco.locator('#rank tbody tr').first.wait_for(timeout=15000)
+        self.assertIn('Tablero de licencias', p.inner_text('.panel-nav'), 'Tiene que seguir el acceso al tablero anterior')
+        self.assertEqual(p.locator('#panel-main a[href*="script.google.com"]').count(), 1)
+        # 240 licencias ubicadas; la de una traza que no está en el portal queda sin ubicar
+        self.assertEqual(marco.locator('#kLic').inner_text(), '241')
+        self.assertIn('1 licencias del período no se pudieron ubicar', marco.locator('#unm summary').inner_text())
+        self.assertGreater(marco.locator('#map path.ln').count(), 100)
+        # el marco toma el alto de su contenido (sin una segunda barra de desplazamiento)
+        alto = p.evaluate("document.querySelector('iframe.licencias-marco').getBoundingClientRect().height")
+        self.assertGreater(alto, 900)
+        # recierres
+        marco.locator('#fModo button', has_text='Recierres').click()
+        marco.locator('#kLic', has_text=re.compile(r'^60$')).wait_for()
+        # el tema lo pone el portal
+        p.click('.panel-nav [data-accion=tema]')
+        marco.locator('html[data-tema=oscuro]').wait_for(state='attached')
+        # otras vistas del tablero
+        for v in ('evolucion', 'grilla', 'comparar', 'metodologia'):
+            marco.locator(f'#tabs a[href="#{v}"]').click()
+            p.wait_for_timeout(150)
+            self.assertTrue(marco.locator(f'#v-{v}').is_visible(), v)
+
+    def _cargar_francos(self, p):
+        """Pone en el simulador dos meses de la planilla de licencias (datos inventados)."""
+        datos = (SIM / 'francos-demo.json').read_text(encoding='utf-8')
+        p.evaluate('d => { window.__DB.francos = JSON.parse(d); window.__emitir(); }', datos)
+
+    def test_licencias_y_francos(self):
+        p = self.abrir()
+        self.ir(p, '#/sup/inicio')
+        self._cargar_francos(p)
+        self.ir(p, '#/sup/francos/2027-03', '.fr-grilla')
+        texto = p.inner_text('#panel-main')
+        self.assertIn('Acosta, Mario', texto)
+        self.assertIn('Días de licencia anual', texto)
+        self.assertEqual(p.locator('.fr-grilla tbody tr:not(.fr-sep)').count(), 8)
+        self.assertEqual(p.locator('.fr-grilla tr.fr-sep').count(), 2, 'una separación entre cada grupo')
+        self.assertEqual(p.locator('.fr-grilla thead .fr-fer').count(), 4, 'feriados 23 y 24 en las dos filas de cabecera')
+        m = lambda ag: p.evaluate(f"window.__DB.francos['2027-03'].m['{ag}']")
+        # Franco el 2 de Esquivel
+        p.click('[data-fr-tipo=F]')
+        p.click('td.fr-c[data-ag="esquivel-juan"][data-d="2"]')
+        p.wait_for_timeout(100)
+        self.assertEqual(m('esquivel-juan')[1], 'F')
+        # 63o del 4 al 6 de Díaz, arrastrando con el mouse
+        p.click('[data-fr-tipo=P]')
+        a = p.locator('td.fr-c[data-ag="diaz-pedro"][data-d="4"]').bounding_box()
+        b = p.locator('td.fr-c[data-ag="diaz-pedro"][data-d="6"]').bounding_box()
+        p.mouse.move(a['x'] + 5, a['y'] + 5); p.mouse.down()
+        p.mouse.move(a['x'] + 30, a['y'] + 5); p.mouse.move(b['x'] + 5, b['y'] + 5); p.mouse.up()
+        p.wait_for_timeout(100)
+        self.assertEqual(m('diaz-pedro')[2:7], '.PPP.')
+        # Tocar de nuevo lo mismo lo borra
+        p.click('td.fr-c[data-ag="diaz-pedro"][data-d="5"]')
+        p.wait_for_timeout(100)
+        self.assertEqual(m('diaz-pedro')[2:7], '.P.P.')
+        # En un feriado no se carga
+        p.click('td.fr-c[data-ag="acosta-mario"][data-d="23"]')
+        p.wait_for_timeout(100)
+        self.assertEqual(m('acosta-mario')[22], '.')
+        # Feriado nuevo el 10
+        p.click('[data-fr-tipo=FER]')
+        p.click('[data-fr-fer="10"]')
+        p.wait_for_timeout(100)
+        self.assertEqual(p.evaluate("window.__DB.francos['2027-03'].fer")[9], 'F')
+        # Queda en el registro de actividad
+        acciones = p.evaluate("Object.values(window.__DB.registro || {}).map(r => r.accion + ' · ' + r.detalle)")
+        self.assertTrue(any('Permiso 63 "o" · Díaz, Pedro · 4 al 6 de Marzo 27' in a for a in acciones), acciones)
+        self.assertTrue(any(a.startswith('Feriados cambiados') for a in acciones), acciones)
+        # Descargas propias (no las genéricas de las tablas)
+        self.assertEqual(p.locator('.fr-caja').locator('xpath=preceding-sibling::div[contains(@class,"tabla-excel")]').count(), 0)
+        for boton, ext in (('pdf-mes', '.pdf'), ('pdf-anio', '.pdf'), ('excel', '.xlsx')):
+            with p.expect_download() as bajada:
+                p.click(f'[data-fr-bajar={boton}]')
+            self.assertTrue(bajada.value.suggested_filename.endswith(ext), bajada.value.suggested_filename)
+            with open(bajada.value.path(), 'rb') as fh:
+                self.assertGreater(len(fh.read()), 2000)
+        # Cambio de mes
+        p.select_option('[data-fr-mes]', '2027-04')
+        p.wait_for_function("location.hash.endsWith('/francos/2027-04')")
+        p.wait_for_selector('td.fr-c[data-ag="benitez-luis"][data-d="1"][style]')
+        self.assertIn('Abril 27', p.inner_text('[data-fr-mes] option:checked'))
+
+    def test_licencias_y_francos_permisos(self):
+        p = self.abrir(usuario={'uid': 'uS2', 'email': 'funes.c@cuadrillas.app'})
+        self.ir(p, '#/sup/inicio')
+        self._cargar_francos(p)
+        self.assertEqual(p.locator('a[href="#/sup/francos"]').count(), 0, 'sin el permiso no aparece en el menú')
+        self.ir(p, '#/sup/francos')
+        self.assertIn('Sin acceso', p.inner_text('#panel-main'))
+        # Solo ver: la grilla sin herramientas de carga
+        p.evaluate("window.__DB.usuarios.uS2.permisos = { habilitados: ['francos'] }; window.__emitir();")
+        self.ir(p, '#/sup/francos/2027-03', '.fr-grilla')
+        self.assertEqual(p.locator('[data-fr-tipo]').count(), 0)
+        antes = p.evaluate("window.__DB.francos['2027-03'].m['esquivel-juan']")
+        p.click('td.fr-c[data-ag="esquivel-juan"][data-d="2"]')
+        p.wait_for_timeout(100)
+        self.assertEqual(p.evaluate("window.__DB.francos['2027-03'].m['esquivel-juan']"), antes)
+        # Cargar: por ahora solo el administrador, aunque tenga el permiso habilitado
+        p.evaluate("window.__DB.usuarios.uS2.permisos = { habilitados: ['francosCargar'] }; window.__emitir();")
+        self.ir(p, '#/sup/francos/2027-04', '.fr-grilla')
+        self.assertEqual(p.locator('[data-fr-tipo]').count(), 0)
+        # El botón Actualizar está para todos los que ven la sección
+        self.assertEqual(p.locator('[data-fr-actualizar]').count(), 1)
 
     def test_abrir_una_ot(self):
         p = self.abrir()
@@ -482,6 +618,27 @@ class PruebasDePantalla(unittest.TestCase):
         p.wait_for_selector('.seg-remitos .activo:has-text("Históricos")')
         self.assertIn('/sup/remitos', p.url)
         self.assertEqual(p.locator('.panel-nav a[aria-current="page"]').inner_text().strip()[:7], 'Remitos')
+
+    def test_ayuda_actualizado_y_calidad(self):
+        # "?" con la ayuda, la línea de "Actualizado" y la pantalla de calidad de datos
+        p = self.abrir()
+        self.ir(p, '#/sup/avance', '.btn-ayuda')
+        p.click('.btn-ayuda')
+        p.wait_for_selector('.ayuda-pantalla')
+        self.assertIn('De dónde sale', p.inner_text('.ayuda-pantalla'))
+        p.wait_for_selector('.actualizado')
+        self.assertIn('APP_Poda', p.inner_text('.actualizado'))
+        self.ir(p, '#/sup/calidad', '.cal-control')
+        self.assertGreaterEqual(p.locator('.cal-control').count(), 3)
+        self.assertIn('Calidad de datos', ' '.join(p.locator('.panel-nav a').all_inner_texts()))
+
+    def test_tendencia_dt_y_consumo(self):
+        # Gráfico del ΔT en la ficha de termografía y consumo del plan gratis en el panel técnico
+        p = self.abrir()
+        self.ir(p, '#/sup/termo/T3ea32bdf5ebb', '.grafico-dt')
+        self.assertIn('Apoyo/vano 41', p.inner_text('.tarjeta:has(.grafico-dt)'))
+        self.ir(p, '#/sup/tecnico', '.cons-fila')
+        self.assertIn('podaAppSincronizar', p.inner_text('.tarjeta:has(.cons-fila)'))
 
     def test_menu_celular(self):
         # En el celular el menú está guardado: se abre con el botón de arriba y se cierra al elegir algo

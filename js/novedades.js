@@ -4,6 +4,49 @@
 import { compararVersion } from './logica.js';
 
 export const NOVEDADES = [
+  { version: '1.36.2', fecha: '2026-12-17', nombre: 'Licencias y francos en el portal real', cambios: [
+    { para: 'admin', txt: 'Licencias y francos se sincroniza con el portal real. En el portal de prueba la sección queda sin sincronizar.' }
+  ] },
+  { version: '1.36.1', fecha: '2026-12-17', nombre: 'Actualizar francos conectado', cambios: [
+    { para: 'admin', txt: 'Licencias y francos: el botón "Actualizar" ya está conectado con el script de la planilla.' }
+  ] },
+  { version: '1.36.0', fecha: '2026-12-17', nombre: 'Licencias y francos: botón Actualizar', cambios: [
+    { para: 'sup', txt: 'Licencias y francos: lo que se pinta en la planilla aparece en el portal al tocar "Actualizar" (ya no se actualiza solo). Lo que se carga en el portal pasa a la planilla en unos segundos.' },
+    { para: 'admin', txt: 'Por ahora solo el administrador puede cargar licencias, francos, 63o y feriados: el permiso "Cargar…" queda bloqueado para los demás (reglas v17).' }
+  ] },
+  { version: '1.35.1', fecha: '2026-12-16', nombre: 'Consumo de Apps Script por tarea', cambios: [
+    { para: 'admin', txt: 'Panel técnico: el consumo de Apps Script se ve por tarea (minutos, corridas, promedio y las que fallaron). Las lecturas de la base se ven en la consola de Firebase, con link directo.' }
+  ] },
+  { version: '1.35.0', fecha: '2026-12-16', nombre: 'Evolución del ΔT y consumos', cambios: [
+    { para: 'sup', txt: 'Puntos calientes: en la ficha de cada línea o E.T., un gráfico con la evolución del ΔT de cada punto medido en más de una inspección, y cuáles empeoraron.' },
+    { para: 'admin', txt: 'Panel técnico: consumo del plan gratis (lecturas, escrituras y borrados de la base de hoy y minutos de Apps Script), con aviso al pasar el 70 %.' },
+    { para: 'admin', txt: 'El portal usa la versión 13.5.1 de Firebase (antes 11.0.2).' }
+  ] },
+  { version: '1.34.0', fecha: '2026-12-16', nombre: 'Ayuda, actualizado y calidad de datos', cambios: [
+    { para: 'sup', txt: 'Cada pantalla tiene un botón "?" junto al título que explica qué muestra, qué significa cada número y de qué planilla sale.' },
+    { para: 'sup', txt: 'Las pantallas que traen datos de planillas dicen de cuál y cuándo se actualizaron por última vez.' },
+    { para: 'sup', txt: 'Nueva pantalla Configuración → Calidad de datos: vehículos sin fecha de ITV, herramientas sin ubicación, pértigas sin ensayo, líneas de reclamos que no se encuentran en el mapa y puntos calientes sin prioridad.' }
+  ] },
+  { version: '1.33.2', fecha: '2026-12-16', nombre: 'Informe más fácil de leer', cambios: [
+    { para: 'sup', txt: 'PDF de licencias y francos: cuadrícula más marcada en todas las celdas y filas alternadas en un verde muy suave, para seguir cada agente de punta a punta.' }
+  ] },
+  { version: '1.33.1', fecha: '2026-12-16', nombre: 'Informe de licencias y francos', cambios: [
+    { para: 'sup', txt: 'Licencias y francos: nuevo PDF con una hoja A4 por mes, la grilla con los colores de la planilla, feriados y fines de semana marcados, los totales de cada agente y del mes, y la leyenda. Se baja el mes que se está viendo o el año entero (una hoja por mes).' },
+    { para: 'sup', txt: 'El Excel de la sección ahora sale ordenado: una fila por agente, una columna por día y los totales al final.' }
+  ] },
+  { version: '1.33.0', fecha: '2026-12-16', nombre: 'Licencias y francos del personal', cambios: [
+    { para: 'sup', txt: 'Nueva sección "Licencias y francos": la planilla mensual del personal (licencia anual, franco compensatorio, permiso 63 "o", días de viaje y feriados), con los totales de cada agente y del mes.' },
+    { para: 'sup', txt: 'Quien tiene permiso de carga marca los días tocando o arrastrando sobre la grilla, y los feriados tocando el número del día. Lo cargado pasa solo a la planilla de Google, y lo que se pinta en la planilla aparece en el portal.' },
+    { para: 'admin', txt: 'Dos permisos nuevos en Usuarios → Permisos, grupo Personal: "Ver licencias, francos y 63o del personal" y "Cargar licencias, francos, 63o y feriados". Se habilitan uno por uno (quien carga también ve).' }
+  ] },
+  { version: '1.32.0', fecha: '2026-12-15', nombre: 'Licencias y recierres con diseño nuevo', cambios: [
+    { para: 'sup', txt: 'Licencias y recierres cambia de estética: los filtros en una columna a la izquierda, un titular que resume el período elegido, los números clave en una franja y el ranking como tabla.' },
+    { para: 'sup', txt: 'El mapa de calor pasa a una escala de ámbar a rojo (más licencias, más oscuro) y los gráficos usan los colores del portal: verde para F/S y ámbar para REE.' }
+  ] },
+  { version: '1.31.0', fecha: '2026-12-15', nombre: 'Licencias y recierres en el portal', cambios: [
+    { para: 'sup', txt: 'Nueva sección "Licencias y recierres": el mapa de calor de licencias y recierres por línea, con la evolución, la grilla línea × mes y la comparación de períodos, ahora dentro del portal y con su mismo tema claro u oscuro.' },
+    { para: 'sup', txt: 'El acceso al tablero anterior sigue en el menú ("Tablero de licencias ↗") y en la cabecera de la sección nueva.' }
+  ] },
   { version: '1.30.1', fecha: '2026-12-15', nombre: 'Remitos en un solo lugar', cambios: [
     { para: 'sup', txt: 'Un solo "Remitos" en el menú: arriba se elige entre los emitidos desde el portal y los históricos de la planilla vieja.' }
   ] },
