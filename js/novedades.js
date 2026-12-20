@@ -4,6 +4,9 @@
 import { compararVersion } from './logica.js';
 
 export const NOVEDADES = [
+  { version: '1.36.5', fecha: '2026-12-20', nombre: 'Tablero de licencias solo como link', cambios: [
+    { para: 'sup', txt: 'Se saca la sección "Licencias y recierres" de adentro del portal. El tablero se sigue abriendo desde el menú: "Tablero de licencias ↗".' }
+  ] },
   { version: '1.36.4', fecha: '2026-12-17', nombre: 'Licencias y recierres: listado de recierres', cambios: [
     { para: 'sup', txt: 'Licencias y recierres, vista Recierres: nueva casilla en el ranking para marcar líneas (por ejemplo, todos los tramos de un corredor) y un "Listado de recierres" con una fila por falla, las distancias de las dos puntas, el vano y la causa. Se puede copiar o bajar en CSV.' },
     { para: 'sup', txt: 'Las dos puntas de una misma falla cuentan una sola vez, en el tramo que da la punta más cercana, y los recierres sin vano se ubican con la distancia informada.' },
