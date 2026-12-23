@@ -4,6 +4,9 @@
 import { compararVersion } from './logica.js';
 
 export const NOVEDADES = [
+  { version: '1.39.1', fecha: '2026-12-22', nombre: 'Francos en un proyecto aparte', cambios: [
+    { para: 'admin', txt: 'Licencias y francos usa la dirección nueva de "Portal · Scripts". El script ya no vive dentro de la planilla.' }
+  ] },
   { version: '1.39.0', fecha: '2026-12-22', nombre: 'Flujo de la información', cambios: [
     { para: 'admin', txt: 'Configuración → Flujo de la información: dibujo en vivo de cada planilla, su script, Firebase y las pantallas del portal. Las líneas se mueven si el dato cambió en las últimas 24 horas y se iluminan cuando llega un cambio. Se puede ver en pantalla completa.' },
     { para: 'admin', txt: 'Permiso nuevo en Configuración: "Flujo de la información (en vivo)". Nadie lo tiene por defecto.' }
