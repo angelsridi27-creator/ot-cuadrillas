@@ -4,6 +4,27 @@
 import { compararVersion } from './logica.js';
 
 export const NOVEDADES = [
+  { version: '1.57.0', fecha: '2026-12-23', nombre: 'Maquetas 3D de las estaciones', cambios: [
+    { para: 'admin', txt: 'Sección nueva "Maquetas 3D": las estaciones en 3D armadas con las fotos del dron. Tocando un equipo o un punto se ven sus fotos, común y térmica, y se pueden medir distancias.' },
+    { para: 'admin', txt: 'Las maquetas se cargan con el botón "Cargar maqueta" (solo el administrador). Las fotos quedan guardadas en la base, no en la página.' },
+    { para: 'admin', txt: 'Permiso nuevo en Permisos → Otros: "Maquetas 3D de las estaciones". Nadie lo tiene por defecto.' }
+  ] },
+  { version: '1.56.0', fecha: '2026-12-23', nombre: 'Informe del perfilado como planilla', cambios: [
+    { para: 'admin', txt: 'El informe PDF del perfilado pasa a ser una planilla con recuadros: datos, lecturas de cada plato, un gráfico por fase, observaciones y lugar para las firmas (perfiló, revisó, aprobó). Sigue siendo una hoja por piquete.' }
+  ] },
+  { version: '1.55.0', fecha: '2026-12-23', nombre: 'Informe PDF del perfilado', cambios: [
+    { para: 'admin', txt: 'Perfilado de aisladores: informe PDF nuevo, con una hoja por piquete. Trae el valor de cada plato, la mínima y la máxima, las observaciones y un gráfico por fase. Se baja de toda la línea o de un solo piquete.' }
+  ] },
+  { version: '1.54.0', fecha: '2026-12-23', nombre: 'Perfilado: elegir las fases del gráfico', cambios: [
+    { para: 'admin', txt: 'Perfilado de aisladores: arriba de las curvas se elige qué fases se ven. Tocando una se ve solo esa, tocando otra se suma, y "Todas" vuelve a mostrar todas. La elección se mantiene al cambiar de piquete.' }
+  ] },
+  { version: '1.53.0', fecha: '2026-12-23', nombre: 'Perfilado con las cadenas dibujadas', cambios: [
+    { para: 'admin', txt: 'Perfilado de aisladores: se elige el piquete arriba y se ven sus cadenas dibujadas, con la lectura al lado de cada aislador y el color según el valor, y debajo las curvas de las tres fases. Marca las lecturas en 0 y los aisladores sin lectura.' }
+  ] },
+  { version: '1.52.0', fecha: '2026-12-23', nombre: 'Resultados del perfilado de aisladores', cambios: [
+    { para: 'admin', txt: 'Sección nueva "Perfilado de aisladores": el último perfilado de cada piquete que llega de la app de perfilado, por línea. Tocando un piquete se ven sus lecturas por lado y fase y las curvas.' },
+    { para: 'admin', txt: 'Permisos → Otros: "Resultados del perfilado de aisladores". Por defecto nadie la ve salvo el administrador; se habilita por persona.' }
+  ] },
   { version: '1.51.0', fecha: '2026-12-23', nombre: 'Calendario de recordatorios', cambios: [
     { para: 'admin', txt: 'Sección nueva "Calendario": tus recordatorios por mes. Tocando un día se ve lo que tiene y se agrega uno nuevo.' },
     { para: 'admin', txt: 'Los recordatorios se pueden repetir cada semana o cada mes: al marcarlos como hechos pasan solos a la próxima fecha.' },

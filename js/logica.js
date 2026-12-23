@@ -348,12 +348,12 @@ export const PERMISOS_PANEL = [
   { grupo: 'Vehículos', items: [['vehiculos', 'Vehículos']] },
   { grupo: 'Herramientas y pañol', items: [['inventario', 'Inventario (herramientas, a cargo de, afuera)'], ['pertigas', 'Pértigas'], ['panol', 'Stock del pañol'], ['remitosHist', 'Remitos históricos'], ['remitos', 'Emitir remitos (registra en las planillas)']] },
   { grupo: 'Personal', items: [['francos', 'Ver licencias, francos y 63o del personal'], ['francosCargar', 'Cargar licencias, francos, 63o y feriados']] },
-  { grupo: 'Otros', items: [['calendario', 'Calendario de recordatorios'], ['clima', 'Clima sobre las líneas (mapa con pronóstico)'], ['appPoda', 'App de poda'], ['appPerfilado', 'App de perfilado (link y columna en Usuarios)'], ['licencias', 'Tablero de licencias (link)']] }
+  { grupo: 'Otros', items: [['calendario', 'Calendario de recordatorios'], ['maquetas', 'Maquetas 3D de las estaciones'], ['clima', 'Clima sobre las líneas (mapa con pronóstico)'], ['appPoda', 'App de poda'], ['appPerfilado', 'App de perfilado (link y columna en Usuarios)'], ['perfilado', 'Resultados del perfilado de aisladores'], ['licencias', 'Tablero de licencias (link)']] }
 ];
 
 /** ¿Un perfil puede ver una parte del panel? (dueno = la cuenta de administrador, ve todo) */
 // Permisos que hay que habilitar uno por uno (por defecto, nadie los tiene salvo el administrador)
-export const PERMISOS_OPT_IN = ['remitos', 'remitosHist', 'registro', 'francos', 'francosCargar', 'tctCargar', 'flujo', 'ubicacion', 'clima', 'appPerfilado', 'calendario'];
+export const PERMISOS_OPT_IN = ['remitos', 'remitosHist', 'registro', 'francos', 'francosCargar', 'tctCargar', 'flujo', 'ubicacion', 'clima', 'appPerfilado', 'calendario', 'perfilado', 'maquetas'];
 // Por ahora solo el administrador (no se pueden habilitar a nadie más; las reglas de la base también lo frenan)
 export const PERMISOS_SOLO_ADMIN = ['francosCargar'];
 
@@ -1073,4 +1073,91 @@ export function cuadrillasHoy(d) {
     .forEach(n => { (por[n] = por[n] || []).push(l); }));
   return Object.keys(por).map(n => ({ n, abierta: por[n].some(l => !l.can && !l.sus), lic: por[n].sort((a, b) => b.recH.localeCompare(a.recH)) }))
     .sort((a, b) => Number(b.abierta) - Number(a.abierta) || a.n.localeCompare(b.n, 'es'));
+}
+
+// ---------------- Perfilado de aisladores (resultados que manda la app de perfilado) ----------------
+
+/** Fases y caras en el orden de la planilla oficial. Las lecturas del perfilador son adimensionales. */
+export const PERFILADO_FASES = ['F1', 'F2', 'F3'];
+export const PERFILADO_CARAS = ['EXT', 'INT'];
+
+/**
+ * Columnas con lecturas de un perfilado, agrupadas por lado (A y B), en orden F1 ext, F1 int, F2 ext…
+ * @param {{lect?: Record<string, (number|null)[]>, ladoA?: string, ladoB?: string}} reg
+ * @returns {{lado: string, nombre: string, cols: {key: string, fase: string, cara: string, nombre: string}[]}[]}
+ */
+export function ladosPerfilado(reg) {
+  const lect = (reg && reg.lect) || {};
+  return ['A', 'B'].map(lado => {
+    /** @type {{key: string, fase: string, cara: string, nombre: string}[]} */
+    const cols = [];
+    PERFILADO_FASES.forEach(fase => PERFILADO_CARAS.forEach(cara => {
+      const key = `${lado}_${fase}_${cara}`;
+      if (Array.isArray(lect[key]) && lect[key].some(v => typeof v === 'number')) {
+        cols.push({ key, fase, cara, nombre: `${fase} ${cara === 'EXT' ? 'ext' : 'int'}` });
+      }
+    }));
+    const nombre = String((lado === 'A' ? reg.ladoA : reg.ladoB) || '').trim();
+    return { lado, nombre: nombre && !/^LADO [AB]$/i.test(nombre) ? nombre : '', cols };
+  }).filter(l => l.cols.length);
+}
+
+/**
+ * Cuántas lecturas tiene un perfilado y sus valores mínimo y máximo.
+ * @param {{lect?: Record<string, (number|null)[]>}} reg
+ */
+export function resumenPerfilado(reg) {
+  const vals = Object.values((reg && reg.lect) || {}).flat().filter(v => typeof v === 'number' && isFinite(v));
+  return { lecturas: vals.length, minimo: vals.length ? Math.min(...vals) : null, maximo: vals.length ? Math.max(...vals) : null };
+}
+
+/** Fecha y hora (ISO) en formato argentino corto: 29/09/2026 09:47. */
+export function fechaHoraAR(iso) {
+  const d = new Date(iso || '');
+  if (isNaN(d.getTime())) return '';
+  const p = n => String(n).padStart(2, '0');
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** Tope del eje de los gráficos: cuatro divisiones de un paso redondo (1, 1,5, 2, 2,5 o 5). */
+export function escalaPerfilado(max) {
+  if (!(max > 0)) return 4;
+  const base = Math.pow(10, Math.floor(Math.log10(max / 4)));
+  const paso = [1, 1.5, 2, 2.5, 5, 10].map(x => x * base).find(x => x * 4 >= max - 1e-9) || 10 * base;
+  return Math.round(paso * 4 * 1e6) / 1e6;
+}
+
+/** "SUSPENSION SIMPLE" → "Suspensión simple" */
+export function tipoCadena(t) {
+  return String(t || '').toLowerCase().replace(/\b(suspensi|retenci)on\b/g, '$1ón').replace(/^./, c => c.toUpperCase());
+}
+
+/** Número con coma decimal; sin dato, una raya. @param {number|null} v */
+export const conComa = v => (v === null ? '—' : String(v).replace('.', ','));
+
+// ---------------- Maquetas 3D ----------------
+
+/**
+ * Lee un archivo .maqueta: "MAQ1", el largo del índice en 10 dígitos, el índice (JSON) y los contenidos uno atrás del otro.
+ * No lo carga entero en memoria: de cada contenido devuelve su pedazo de archivo.
+ * @param {Blob & {name?: string}} archivo
+ * @returns {Promise<PaqueteMaqueta>}
+ */
+export async function leerPaqueteMaqueta(archivo) {
+  const mal = () => new Error(`"${archivo.name || 'El archivo'}" no es una maqueta o está incompleto.`);
+  const cab = await archivo.slice(0, 16).text();
+  if (!/^MAQ1\n\d{10}\n$/.test(cab)) throw mal();
+  const largo = Number(cab.slice(5, 15));
+  let ix;
+  try { ix = JSON.parse(await archivo.slice(16, 16 + largo).text()); } catch (_) { throw mal(); }
+  if (!ix || !/^[a-z0-9-]{1,60}$/.test(ix.id || '') || !ix.meta || !Array.isArray(ix.archivos)) throw mal();
+  let desde = 16 + largo;
+  const archivos = ix.archivos.map(a => {
+    if (!/^[a-z0-9]{1,20}$/.test(a.k || '') || !['json', 'jpg'].includes(a.t) || !(a.n > 0)) throw mal();
+    const blob = archivo.slice(desde, desde + a.n);
+    desde += a.n;
+    return { k: a.k, t: a.t, blob };
+  });
+  if (desde !== archivo.size) throw mal();
+  return { id: ix.id, parte: Number(ix.parte) || 1, de: Number(ix.de) || 1, meta: ix.meta, archivos };
 }

@@ -561,3 +561,46 @@ test('en qué línea está hoy cada cuadrilla', () => {
     l('4', 'C', '2026-12-18', '08:00'), l('5', 'A / Z', '2026-12-22', '10:00', '2026-12-22'), l('6', '', '2026-12-22', '08:00')] });
   assert.deepEqual(r.map(c => [c.n, c.abierta, c.lic.map(x => x.num).join()]), [['B', true, '1'], ['A', false, '5,3'], ['Z', false, '5']]);
 });
+
+describe('Perfilado de aisladores', () => {
+  test('columnas por lado, en orden y solo las que tienen lecturas', () => {
+    const reg = { ladoA: 'LADO A', ladoB: 'Malvinas', lect: { A_F2_EXT: [1, null], A_F1_EXT: [2, 3], B_F3_INT: [null, 4], B_F1_EXT: [null, null] } };
+    const l = L.ladosPerfilado(reg);
+    assert.deepEqual(l.map(x => [x.lado, x.nombre, x.cols.map(c => c.key).join()]), [['A', '', 'A_F1_EXT,A_F2_EXT'], ['B', 'Malvinas', 'B_F3_INT']]);
+    assert.equal(l[1].cols[0].nombre, 'F3 int');
+    assert.deepEqual(L.ladosPerfilado({}), []);
+  });
+  test('resumen: cantidad de lecturas, mínimo y máximo', () => {
+    assert.deepEqual(L.resumenPerfilado({ lect: { A: [1, null, 4.5], B: [0.5] } }), { lecturas: 3, minimo: 0.5, maximo: 4.5 });
+    assert.deepEqual(L.resumenPerfilado({ lect: {} }), { lecturas: 0, minimo: null, maximo: null });
+  });
+  test('fecha y hora', () => {
+    assert.equal(L.fechaHoraAR(new Date(2026, 8, 29, 9, 7).toISOString()), '29/09/2026 09:07');
+    assert.equal(L.fechaHoraAR(''), '');
+  });
+  test('escala, tipo de cadena y coma', () => {
+    assert.deepEqual([0, 3.5, 4, 5, 7, 0.9, 130].map(L.escalaPerfilado), [4, 4, 4, 6, 8, 1, 200]);
+    assert.equal(L.tipoCadena('RETENCION DOBLE'), 'Retención doble');
+    assert.deepEqual([L.conComa(2.5), L.conComa(0), L.conComa(null)], ['2,5', '0', '—']);
+  });
+  test('permiso de maquetas 3D: oculto salvo para el administrador o quien lo tenga habilitado', () => {
+    assert.equal(L.puedeVer({}, 'maquetas', false), false);
+    assert.equal(L.puedeVer({ permisos: { habilitados: ['maquetas'] } }, 'maquetas', false), true);
+    assert.equal(L.puedeVer({}, 'maquetas', true), true);
+  });
+  test('archivo .maqueta: se leen el índice y cada contenido, y se rechaza lo cortado o ajeno', async () => {
+    const armar = (ix, cont) => { const j = JSON.stringify(ix); return new Blob(['MAQ1\n' + String(Buffer.byteLength(j)).padStart(10, '0') + '\n', j, cont]); };
+    const ix = { id: 'et-demo', parte: 1, de: 2, meta: { nombre: 'E.T. Ñandú' }, archivos: [{ k: 'modelo', t: 'json', n: 2 }, { k: 'v000', t: 'jpg', n: 3 }] };
+    const p = await L.leerPaqueteMaqueta(armar(ix, '{}abc'));
+    assert.deepEqual([p.id, p.parte, p.de, p.meta.nombre], ['et-demo', 1, 2, 'E.T. Ñandú']);
+    assert.deepEqual(await Promise.all(p.archivos.map(a => a.blob.text())), ['{}', 'abc']);
+    await assert.rejects(L.leerPaqueteMaqueta(armar(ix, '{}ab')), /incompleto/);
+    await assert.rejects(L.leerPaqueteMaqueta(new Blob(['cualquier cosa'])), /no es una maqueta/);
+    await assert.rejects(L.leerPaqueteMaqueta(armar({ ...ix, id: '../otro' }, '{}abc')), /no es una maqueta/);
+  });
+  test('permiso de resultados del perfilado: oculto salvo para el administrador o quien lo tenga habilitado', () => {
+    assert.equal(L.puedeVer({}, 'perfilado', false), false);
+    assert.equal(L.puedeVer({ permisos: { habilitados: ['perfilado'] } }, 'perfilado', false), true);
+    assert.equal(L.puedeVer({}, 'perfilado', true), true);
+  });
+});
