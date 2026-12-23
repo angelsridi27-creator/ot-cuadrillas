@@ -4,8 +4,36 @@
 import { compararVersion } from './logica.js';
 
 export const NOVEDADES = [
-  { version: '1.39.2', fecha: '2026-12-22', nombre: 'Francos y tablero en proyectos aparte', cambios: [
+  { version: '1.46.3', fecha: '2026-12-22', nombre: 'Francos y tablero en proyectos aparte', cambios: [
     { para: 'admin', txt: 'Licencias y francos y el Tablero de licencias usan direcciones nuevas: sus scripts ya no viven dentro de las planillas. El link viejo del tablero sigue funcionando.' }
+  ] },
+  { version: '1.46.1', fecha: '2026-12-22', nombre: 'Rayos: distancia y tiempo a elección', cambios: [
+    { para: 'admin', txt: 'Configuración → Opciones: se puede cambiar a cuántos kilómetros de una línea y de cuántos minutos para atrás se cuentan los rayos del mapa del clima. Vienen en 10 km y 15 minutos.' }
+  ] },
+  { version: '1.45.0', fecha: '2026-12-22', nombre: 'Rayos en vivo y mapa de calor', cambios: [
+    { para: 'admin', txt: 'Clima sobre las líneas: los rayos que detecta el satélite GOES-19 aparecen en el mapa casi en el momento, con cuántos hubo cerca de cada línea y de cada cuadrilla en los últimos 15 minutos. Se prenden y se apagan con "Rayos"; en el celular arrancan apagados porque gastan datos.' },
+    { para: 'admin', txt: 'Clima sobre las líneas: colores de mapa de calor, del azul al rojo, y pronóstico con más detalle.' }
+  ] },
+  { version: '1.44.0', fecha: '2026-12-22', nombre: 'Mapa del clima renovado', cambios: [
+    { para: 'admin', txt: 'Clima sobre las líneas: diseño nuevo, con el mapa a todo el ancho y las líneas más gruesas y con borde. También se puede ver en pantalla completa.' }
+  ] },
+  { version: '1.43.1', fecha: '2026-12-22', nombre: 'Clima sobre las líneas', cambios: [
+    { para: 'admin', txt: 'Sección nueva "Clima sobre las líneas": mapa animado de la provincia con el viento, las tormentas, la lluvia y la temperatura previstos para las próximas 48 horas, y las líneas arriba. Tocando una línea se ve su pronóstico.' },
+    { para: 'admin', txt: 'Permiso nuevo en Configuración: "Clima sobre las líneas". Nadie lo tiene por defecto.' }
+  ] },
+  { version: '1.42.0', fecha: '2026-12-22', nombre: 'Cuadrillas en el Inicio', cambios: [
+    { para: 'admin', txt: 'El Inicio muestra en qué línea está hoy cada cuadrilla, con el botón para actualizar. Lo ve quien tenga el permiso "Ubicación de cuadrillas".' }
+  ] },
+  { version: '1.41.2', fecha: '2026-12-22', nombre: 'Ubicación de cuadrillas', cambios: [
+    { para: 'admin', txt: 'Sección nueva "Ubicación de cuadrillas": en qué línea está hoy cada cuadrilla, según las licencias a su nombre. El botón "Actualizar ubicación de cuadrillas" lee las novedades en el momento.' },
+    { para: 'admin', txt: 'Permiso nuevo en Configuración: "Ubicación de cuadrillas". Nadie lo tiene por defecto.' }
+  ] },
+  { version: '1.40.1', fecha: '2026-12-22', nombre: 'Alerta de la sincronización de reclamos', cambios: [
+    { para: 'admin', txt: 'Flujo de la información: también avisa si la sincronización de reclamos (planilla OT Cuadrillas) falla, se atrasa o se para. Ahora corre cada hora.' }
+  ] },
+  { version: '1.40.0', fecha: '2026-12-22', nombre: 'Flujo con detalle y alertas', cambios: [
+    { para: 'admin', txt: 'Flujo de la información: tocando una planilla se ilumina su recorrido y se ve qué se lee, qué script la lleva, dónde queda, cuándo llegó el último dato y qué vuelve. También el link para abrirla.' },
+    { para: 'admin', txt: 'Flujo de la información: avisa en rojo si un script falla o dejó de correr, y en ámbar si está atrasado o tuvo algunas fallas.' }
   ] },
   { version: '1.39.0', fecha: '2026-12-22', nombre: 'Flujo de la información', cambios: [
     { para: 'admin', txt: 'Configuración → Flujo de la información: dibujo en vivo de cada planilla, su script, Firebase y las pantallas del portal. Las líneas se mueven si el dato cambió en las últimas 24 horas y se iluminan cuando llega un cambio. Se puede ver en pantalla completa.' },

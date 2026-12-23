@@ -21,11 +21,14 @@ Variables opcionales:
 import functools
 import json
 import http.server
+import math
 import os
 import re
 import threading
+import time
 import unittest
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 from playwright.sync_api import sync_playwright
 
@@ -41,7 +44,50 @@ CLIMA_FALSO = {'current': {'temperature_2m': 27.4, 'weather_code': 2},
                          'wind_gusts_10m_max': [35, 62]}}
 SECCIONES = ['inicio', 'ots', 'emitir', 'planillas', 'mapa', 'peligrosa', 'avance', 'termo', 'vehiculos', 'inv', 'cargo',
              'afuera', 'pertigas', 'panol', 'remito', 'remitosp', 'remitos', 'usuarios', 'colores', 'opciones',
-             'recordatorios', 'errores', 'tecnico', 'novedades', 'g-cuadrillas', 'g-reclamos', 'g-herramientas', 'g-config', 'g-planillas', 'g-privados', 'registro', 'buscar', 'licencias', 'francos', 'flujo']
+             'recordatorios', 'errores', 'tecnico', 'novedades', 'g-cuadrillas', 'g-reclamos', 'g-herramientas', 'g-config', 'g-planillas', 'g-privados', 'registro', 'buscar', 'licencias', 'francos', 'flujo', 'ubicacion', 'clima']
+
+
+def _clima_provincia(url):
+    """Pronóstico de mentira para el mapa: un frente que cruza la provincia de sudoeste a nordeste."""
+    q = parse_qs(urlparse(url).query)
+    lats, lons = [[float(x) for x in q[k][0].split(',')] for k in ('latitude', 'longitude')]
+    horas = int(q['forecast_hours'][0])
+    t0 = int(time.time() // 3600) * 3600
+    salida = []
+    for la, lo in zip(lats, lons):
+        s = .6 * (lo + 65.85) / 4.15 + .8 * (la + 35.05) / 5.6
+        d = [s - .2 - h * .03 for h in range(horas)]
+        e = [math.exp(-x * x / .03) for x in d]
+        atras = [1 / (1 + math.exp(x / .05)) for x in d]
+        salida.append({'latitude': la, 'longitude': lo, 'hourly': {
+            'time': [t0 + h * 3600 for h in range(horas)],
+            'temperature_2m': [round(31 - 9 * a + (la + 32) * .8, 1) for a in atras],
+            'precipitation': [round(9 * x, 1) for x in e], 'weather_code': [95 if x > .7 else 61 if x > .2 else 1 for x in e],
+            'wind_speed_10m': [round(12 + 30 * x, 1) for x in e], 'wind_gusts_10m': [round(22 + 55 * x, 1) for x in e],
+            'wind_direction_10m': [round(20 + 190 * a) for a in atras]}})
+    return salida
+
+
+LECTOR_FALSO = """const a = new Map(); export const ready = Promise.resolve({ FS: { writeFile: (n, b) => a.set(n, JSON.parse(new TextDecoder().decode(b))), unlink: n => a.delete(n) } });
+export class File { constructor(n) { this.d = a.get(n); } get(k) { return this.d[k] ? { value: this.d[k] } : null; } close() {} }"""
+
+
+def _satelite(url):
+    """Lista de archivos (con ?list-type) o el contenido de uno: descargas alrededor de una línea del sur de Córdoba."""
+    q = parse_qs(urlparse(url).query)
+    if 'list-type' in q:
+        pre, desde, claves = q['prefix'][0], q['start-after'][0], []
+        for s in range(int(time.time()) // 20 * 20 - 900, int(time.time()) - 40, 20):
+            t = time.gmtime(s)
+            c = time.strftime('GLM-L2-LCFA/%Y/%j/%H/OR_GLM-L2-LCFA_G19_s%Y%j%H%M%S0_e0_c0.nc', t)
+            if c.startswith(pre) and c > desde:
+                claves.append(f'<Contents><Key>{c}</Key></Contents>')
+        return '<ListBucketResult>' + ''.join(claves) + '</ListBucketResult>'
+    n = int(re.search(r'_s\d{7}(\d{6})', url)[1])
+    az = [math.sin(n * 7.13 + k * 12.9) * 43758.5 % 1 for k in range(180)]
+    la = [-33.9 + 2.4 * (az[k] * .5 + az[k + 60] * .5) for k in range(60)]
+    lo = [-64.9 + 2.2 * (az[k + 60] * .5 + az[k + 120] * .5) for k in range(60)]
+    return json.dumps({'flash_lat': la, 'flash_lon': lo, 'flash_quality_flag': [0] * 59 + [1]})
 
 
 def _licencias_falsas():
@@ -109,10 +155,16 @@ class PruebasDePantalla(unittest.TestCase):
                               r'./tests/pantalla/simulador/firebase-\1.js', html)
                 return route.fulfill(body=html, content_type='text/html; charset=utf-8')
             return route.continue_()
+        if 'leaflet' in url and os.environ.get('LEAFLET_LOCAL'):   # el mapa de verdad, para sacar capturas sin internet
+            return route.fulfill(path=os.path.join(os.environ['LEAFLET_LOCAL'], url.rsplit('/', 1)[1]))
         if 'leaflet' in url and url.endswith('.js'):
             return route.fulfill(body=_js('leaflet.js'), content_type='text/javascript')
         if 'leaflet' in url and url.endswith('.css'):
             return route.fulfill(body='', content_type='text/css')
+        if url.startswith('https://noaa-goes19.s3.amazonaws.com/'):   # satélite de mentira: un archivo cada 20 segundos
+            return route.fulfill(body=_satelite(url), content_type='application/xml', headers={'Access-Control-Allow-Origin': '*'})
+        if 'h5wasm' in url:   # lector de mentira: los "archivos" son JSON
+            return route.fulfill(body=LECTOR_FALSO, headers={'Access-Control-Allow-Origin': '*', 'Content-Type': 'text/javascript'})
         if url.startswith('https://cdn.jsdelivr.net/npm/'):
             # pdf-lib (para los PDF de los remitos) y los módulos que trae consigo
             local = os.environ.get('PDF_LIB_LOCAL')
@@ -122,6 +174,8 @@ class PruebasDePantalla(unittest.TestCase):
         if url.startswith('https://fonts.googleapis.com/') or url.startswith('https://fonts.gstatic.com/'):   # tipografía: sin red
             return route.fulfill(body='', content_type='text/css')
         if url.startswith('https://api.open-meteo.com/'):   # clima de mentira para la pantalla de inicio
+            if 'forecast_hours' in url:   # el de toda la provincia
+                return route.abort() if self.sin_clima else route.fulfill(body=json.dumps(_clima_provincia(url)), content_type='application/json')
             return route.fulfill(body=json.dumps(CLIMA_FALSO), content_type='application/json')
         if url.startswith('https://script.google.com/macros/') and 'datos=1' in url:   # datos del tablero de licencias
             return route.fulfill(body=json.dumps(_licencias_falsas()), content_type='application/json')
@@ -156,6 +210,7 @@ class PruebasDePantalla(unittest.TestCase):
     def setUp(self):
         self.errores = []
         self.prohibidos = []
+        self.sin_clima = False
 
     def tearDown(self):
         self.assertEqual(self.errores, [], 'La página tuvo errores de JavaScript')
@@ -415,7 +470,7 @@ class PruebasDePantalla(unittest.TestCase):
         self.ir(p, '#/sup/inicio')
         p.evaluate("""() => { const D = window.__DB, hace = h => new Date(Date.now() - h * 3600000).toISOString();
           D.portal.termografia.actualizado = hace(2); D.portal.vehiculos.actualizado = hace(80);
-          D.tecnico.estado = { fecha: hace(0.5), disparadores: ['a', 'b'], copia: { fecha: '2026-12-22', total: 3786 } }; }""")
+          D.tecnico.estado = { fecha: hace(0.5), disparadores: ['podaAppSincronizar', 'portalSincronizar'], copia: { fecha: '2026-12-22', total: 3786 } }; }""")
         p.evaluate("location.hash = '#/sup/flujo'")
         p.wait_for_selector('[data-camino="2"].con-ida')
         self.assertEqual(p.locator('[data-camino="3"].con-ida').count(), 0, 'más de 24 h: apagada')
@@ -426,9 +481,106 @@ class PruebasDePantalla(unittest.TestCase):
         p.evaluate("window.__DB.portal.vehiculos.actualizado = new Date().toISOString(); window.__emitir()")
         p.wait_for_selector('[data-camino="3"].nuevo')
         self.assertIn('Listado de vehículos RAT', p.inner_text('[data-fl-ultimo]'))
+        # Alertas: al inventario le falta la tarea automática; los demás se apoyan en el consumo (viejo: sin información)
+        self.assertEqual(p.get_attribute('[data-caja-script="3"]', 'data-salud'), 'falla')
+        self.assertIn('invSincronizar', p.inner_text('[data-fl-alerta]'))
+        p.evaluate("window.__DB.tecnico.estado.disparadores.push('invSincronizar'); window.__DB.tecnico.consumo.fecha = new Date().toISOString(); window.__emitir()")
+        p.wait_for_selector('[data-caja-script="3"][data-salud=ok]')
+        self.assertEqual(p.get_attribute('[data-caja-script="2"]', 'data-salud'), 'ok')   # 2 fallas en 288 corridas: no es para avisar
+        # Detalle de una planilla, con el mouse y con el teclado
+        p.click('[data-planilla="4"]')
+        det = p.inner_text('[data-fl-detalle]')
+        self.assertIn('podaAppSincronizar', det)
+        self.assertIn('certifican los inspectores', det)
+        self.assertEqual(p.get_attribute('[data-fl-detalle] a[target=_blank]', 'href'), 'https://docs.google.com/a')
+        self.assertEqual(p.locator('.fl-linea.elegido').count(), 3)
+        p.click('[data-fl=cerrar]')
+        self.assertFalse(p.is_visible('[data-fl-detalle]'))
+        p.keyboard.press('Enter')
+        self.assertTrue(p.is_visible('[data-fl-detalle]'))
         p.click('[data-fl=pausa]')
         self.assertEqual(p.locator('.flujo.pausado').count(), 1)
         self.assertEqual(p.locator('[data-fl=ejemplo]').count(), 0, 'el ejemplo es solo del portal de prueba')
+
+    def test_ubicacion_de_cuadrillas(self):
+        sup = self.abrir(usuario={'uid': 'uS2', 'email': 'funes.c@cuadrillas.app'})
+        self.ir(sup, '#/sup/ubicacion')
+        self.assertIn('no tiene acceso', sup.inner_text('#panel-main'))
+        p = self.abrir()
+        self.ir(p, '#/sup/ubicacion')
+        p.wait_for_selector('.vacio')   # la única licencia guardada es de ayer: no se muestra
+        self.assertNotIn('López', p.inner_text('#panel-main'))
+        p.click('[data-ub-actualizar]')
+        p.wait_for_selector('.ub-tarjeta')
+        self.assertEqual(p.locator('.ub-tarjeta').count(), 1)
+        self.assertIn('López', p.inner_text('.ub-tarjeta'))
+        self.assertIn('66 kV Este – Oeste', p.inner_text('.ub-tarjeta'))
+        self.assertNotIn('Norte – Sur', p.inner_text('#panel-main'))
+        # En el Inicio se ve lo mismo, sin volver a pedirlo; sin el permiso no aparece
+        self.ir(p, '#/sup/inicio')
+        p.wait_for_selector('[data-ub-inicio] .ub-tarjeta')
+        p.click('[data-ub-inicio] [data-ub-actualizar]')
+        p.wait_for_selector('[data-ub-inicio] .ub-tarjeta')
+        self.ir(sup, '#/sup/inicio')
+        self.assertEqual(sup.locator('[data-ub-inicio]').count(), 0)
+
+    def test_clima_sobre_las_lineas(self):
+        sup = self.abrir(usuario={'uid': 'uS2', 'email': 'funes.c@cuadrillas.app'})
+        self.ir(sup, '#/sup/clima')
+        self.assertIn('no tiene acceso', sup.inner_text('#panel-main'))
+        p = self.abrir()
+        self.ir(p, '#/sup/clima')
+        p.wait_for_selector('[data-cl-linea]')
+        self.assertIn('Toda la red', p.inner_text('.cl-izq'))
+        # Tocar una línea de la lista muestra sus datos; cerrar vuelve al resumen
+        nombre = p.inner_text('[data-cl-linea] span')
+        p.click('[data-cl-linea]')
+        self.assertEqual(p.inner_text('.cl-cab h2'), nombre)
+        self.assertIn('Ráfaga máxima', p.inner_text('.cl-viene'))
+        p.click('[data-cl-cerrar]')
+        # Cambiar la hora y la capa
+        antes = p.inner_text('[data-cl-hora]')
+        p.locator('[data-cl-rango]').press('ArrowRight')
+        self.assertNotEqual(p.inner_text('[data-cl-hora]'), antes)
+        p.click('[data-cl-capa=tmp]')
+        self.assertEqual(p.get_attribute('[data-cl-capa=tmp]', 'aria-pressed'), 'true')
+        self.assertIn('°', p.inner_text('[data-cl-linea] b'))
+        # Rayos: prendidos en la computadora; tocar una línea de la lista dice cuántos tuvo cerca
+        p.locator('[data-cl-rango]').press('Home')
+        p.wait_for_selector('[data-cl-rayos-lista] [data-cl-linea]')
+        self.assertIn('descargas en 15 min', p.inner_text('[data-cl-rayos-estado]'))
+        p.click('[data-cl-rayos-lista] [data-cl-linea]')
+        self.assertIn('a menos de 10 km', p.inner_text('[data-cl-rayos-linea]'))
+        p.locator('[data-cl-rango]').press('ArrowRight')   # en otra hora no se muestran
+        self.assertIn('hora actual', p.inner_text('[data-cl-rayos-estado]'))
+        self.assertEqual(p.locator('[data-cl-rayos-lista] [data-cl-linea]').count(), 0)
+        # La distancia y el tiempo se cambian en Opciones y el mapa los usa
+        self.ir(p, '#/sup/opciones')
+        p.fill('[data-form=ajustes-rayos] [name=km]', '5')
+        p.fill('[data-form=ajustes-rayos] [name=min]', '10')
+        p.click('[data-form=ajustes-rayos] [type=submit]')
+        p.wait_for_selector('.toast-ok')
+        self.ir(p, '#/sup/clima')
+        p.wait_for_selector('[data-cl-rayos-lista] [data-cl-linea]')
+        self.assertIn('menos de 5 km, 10 min', p.inner_text('[data-cl-rayos-lista]'))
+        p.uncheck('[data-cl-rayos]')
+        self.assertEqual(p.inner_text('[data-cl-rayos-estado]'), '')
+        cel = self.abrir(ancho=390, alto=844)
+        self.ir(cel, '#/sup/clima')
+        cel.wait_for_selector('[data-cl-linea]')
+        self.assertFalse(cel.is_checked('[data-cl-rayos]'), 'En el celular arrancan apagados')
+        p.click('[data-cl-play]')
+        self.assertEqual(p.get_attribute('[data-cl-play]', 'aria-label'), 'Pausar')
+        # Al volver usa el pronóstico guardado, aunque no haya conexión; sin nada guardado, avisa
+        self.sin_clima = True
+        p.reload()
+        p.wait_for_selector('[data-cl-linea]')
+        p.evaluate("localStorage.removeItem('climaProvincia')")
+        p.reload()
+        p.wait_for_selector('.cl-espera[role=alert] button')
+        self.sin_clima = False
+        p.click('.cl-espera button')
+        p.wait_for_selector('[data-cl-linea]')
 
     def test_novedades(self):
         # Supervisor: la primera vez solo se anota la versión, sin aviso

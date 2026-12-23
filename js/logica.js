@@ -339,7 +339,7 @@ export function podaPeligrosaDe(tramos) {
 
 /** Partes del panel que el dueño puede sacarle a un supervisor (por defecto ve todo). */
 export const PERMISOS_PANEL = [
-  { grupo: 'Cuadrillas', items: [['ots', 'OT emitidas'], ['emitir', 'Emitir OT'], ['privada', 'Poda privada'], ['mis', 'Vista cuadrilla']] },
+  { grupo: 'Cuadrillas', items: [['ots', 'OT emitidas'], ['emitir', 'Emitir OT'], ['privada', 'Poda privada'], ['mis', 'Vista cuadrilla'], ['ubicacion', 'Ubicación de cuadrillas (según las licencias)']] },
   { grupo: 'Planillas', items: [['planillasAdmin', 'Administrar planillas (agregar, editar, borrar)']] },
   { grupo: 'Configuración', items: [['usuarios', 'Usuarios'], ['colores', 'Colores'], ['opciones', 'Opciones'], ['registro', 'Registro de actividad (quién hizo qué)'], ['flujo', 'Flujo de la información (en vivo)']] },
   { grupo: 'Reclamos', items: [['mapa', 'Mapa de reclamos'], ['peligrosa', 'Poda peligrosa · Vanos peligrosos'], ['termo', 'Puntos calientes'],
@@ -348,12 +348,12 @@ export const PERMISOS_PANEL = [
   { grupo: 'Vehículos', items: [['vehiculos', 'Vehículos']] },
   { grupo: 'Herramientas y pañol', items: [['inventario', 'Inventario (herramientas, a cargo de, afuera)'], ['pertigas', 'Pértigas'], ['panol', 'Stock del pañol'], ['remitosHist', 'Remitos históricos'], ['remitos', 'Emitir remitos (registra en las planillas)']] },
   { grupo: 'Personal', items: [['francos', 'Ver licencias, francos y 63o del personal'], ['francosCargar', 'Cargar licencias, francos, 63o y feriados']] },
-  { grupo: 'Otros', items: [['appPoda', 'App de poda'], ['licencias', 'Tablero de licencias (link)']] }
+  { grupo: 'Otros', items: [['clima', 'Clima sobre las líneas (mapa con pronóstico)'], ['appPoda', 'App de poda'], ['licencias', 'Tablero de licencias (link)']] }
 ];
 
 /** ¿Un perfil puede ver una parte del panel? (dueno = la cuenta de administrador, ve todo) */
 // Permisos que hay que habilitar uno por uno (por defecto, nadie los tiene salvo el administrador)
-export const PERMISOS_OPT_IN = ['remitos', 'remitosHist', 'registro', 'francos', 'francosCargar', 'tctCargar', 'flujo'];
+export const PERMISOS_OPT_IN = ['remitos', 'remitosHist', 'registro', 'francos', 'francosCargar', 'tctCargar', 'flujo', 'ubicacion', 'clima'];
 // Por ahora solo el administrador (no se pueden habilitar a nadie más; las reglas de la base también lo frenan)
 export const PERMISOS_SOLO_ADMIN = ['francosCargar'];
 
@@ -947,4 +947,70 @@ export function linkMapsTct(texto) {
  */
 export function estadoFlujo(ms, ahora) {
   return ms > 0 && ahora - ms < 24 * 3600000 ? 'activo' : 'quieto';
+}
+
+/**
+ * Cómo viene un script según lo que informan el consumo (corridas de 24 h) y el Panel técnico (tareas activas).
+ * @param {string} funcion
+ * @param {number} esperadas  corridas por día que tendría que hacer
+ * @param {any} consumo  tecnico/consumo con ms, o null
+ * @param {any} tecnico  tecnico/estado con ms, o null
+ * @param {number} ahora
+ * @returns {{nivel: 'ok'|'aviso'|'falla'|'sin', corto: string, texto: string}}
+ */
+export function saludScript(funcion, esperadas, consumo, tecnico, ahora) {
+  const fresco = d => !!(d && d.ms && ahora - d.ms < 3 * 3600000);
+  if (fresco(tecnico) && Array.isArray(tecnico.disparadores) && !tecnico.disparadores.includes(funcion)) {
+    return { nivel: 'falla', corto: 'Sin tarea automática', texto: 'La tarea automática no está activada: este script no corre solo.' };
+  }
+  if (!fresco(consumo) || !consumo.script) return { nivel: 'sin', corto: '', texto: 'Sin información reciente de sus corridas.' };
+  const t = (consumo.script.tareas || []).find(x => x.funcion === funcion);
+  const n = (t && t.n24) || 0, f = (t && t.fallas24) || 0;
+  if (!n) return { nivel: 'falla', corto: 'No corre hace 24 h', texto: 'No corrió ninguna vez en las últimas 24 horas.' };
+  const cuenta = `${n} corrida${n === 1 ? '' : 's'} en 24 h`;
+  // Una sola "falla" puede ser la corrida que estaba en marcha cuando se contó: no se avisa
+  if (f > 1 && f >= n / 2) return { nivel: 'falla', corto: `Fallaron ${f} de ${n}`, texto: `Fallaron ${f} de sus ${cuenta}.` };
+  if (f > 1 && f >= n * 0.05) return { nivel: 'aviso', corto: `Fallaron ${f} de ${n}`, texto: `Fallaron ${f} de sus ${cuenta}; el resto salió bien.` };
+  if (n < esperadas / 2) return { nivel: 'aviso', corto: `Atrasado: ${n} de ${esperadas}`, texto: `Corrió ${n} veces en 24 h y tendría que hacerlo unas ${esperadas}.` };
+  return { nivel: 'ok', corto: '', texto: `Funciona bien: ${cuenta}, ${f > 1 ? `${f} con falla (menos del 5 %)` : 'sin fallas repetidas'}.` };
+}
+
+/**
+ * Cómo viene la sincronización de reclamos (planilla OT Cuadrillas, otro proyecto de Apps Script): la fecha y el
+ * resultado que deja en su hoja Config, que PanelTecnico.gs copia cada hora a tecnico/estado.
+ * @param {any} tecnico  tecnico/estado con ms, o null
+ * @param {number} ahora
+ * @returns {{nivel: 'ok'|'aviso'|'falla'|'sin', corto: string, texto: string}}
+ */
+export function saludReclamos(tecnico, ahora) {
+  const hoja = ((tecnico && tecnico.hojas) || []).find(h => h.nombre === 'OT Cuadrillas (reclamos)');
+  const celda = c => String(((hoja && hoja.filas) || []).map(f => f.c === c ? f.v : '').join('') || '').trim();
+  const m = celda('Última sincronización').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4}) (\d{1,2}):(\d{2})/);
+  if (!m || !tecnico.ms || ahora - tecnico.ms > 3 * 3600000) return { nivel: 'sin', corto: '', texto: 'Sin información reciente de sus corridas.' };
+  const dos = x => String(x).padStart(2, '0');
+  const ms = Date.parse(`${m[3]}-${dos(m[2])}-${dos(m[1])}T${dos(m[4])}:${m[5]}:00-03:00`);
+  const horas = Math.floor((ahora - ms) / 3600000), cuando = `${m[1]}/${m[2]} a las ${m[4]}:${m[5]}`;
+  if (horas >= 24) return { nivel: 'falla', corto: `Parado hace ${Math.floor(horas / 24)} d`, texto: `No corre desde el ${cuando}: los reclamos nuevos no llegan al portal.` };
+  const res = celda('Resultado de la sincronización');
+  if (/^ERROR/i.test(res)) return { nivel: 'falla', corto: 'Falló la última vez', texto: `La última corrida (${cuando}) falló. ${res}` };
+  // La revisión llega cada hora: hasta 5 h puede ser una corrida salteada
+  if (horas >= 5) return { nivel: 'aviso', corto: `Atrasado: ${horas} h`, texto: `Corrió por última vez el ${cuando} y tendría que hacerlo cada hora.` };
+  return { nivel: 'ok', corto: '', texto: `Funciona bien: última corrida el ${cuando}.` };
+}
+
+// ---------------- Ubicación de cuadrillas ----------------
+
+/**
+ * En qué línea está hoy cada cuadrilla, según las licencias de hoy a su nombre (lo que devuelve Cuadrillas.gs).
+ * Primero las que tienen una licencia abierta; adentro de cada una, la más nueva arriba.
+ * @param {{hoy: string, lic: any[]}} d
+ * @returns {{n: string, abierta: boolean, lic: any[]}[]}
+ */
+export function cuadrillasHoy(d) {
+  /** @type {Object<string, any[]>} */
+  const por = {};
+  (d.lic || []).filter(l => l.rec === d.hoy).forEach(l => String(l.c || '').split('/').map(x => x.trim()).filter(Boolean)
+    .forEach(n => { (por[n] = por[n] || []).push(l); }));
+  return Object.keys(por).map(n => ({ n, abierta: por[n].some(l => !l.can && !l.sus), lic: por[n].sort((a, b) => b.recH.localeCompare(a.recH)) }))
+    .sort((a, b) => Number(b.abierta) - Number(a.abierta) || a.n.localeCompare(b.n, 'es'));
 }

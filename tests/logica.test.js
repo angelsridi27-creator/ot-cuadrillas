@@ -493,9 +493,40 @@ describe('Trabajos con tensión (TcT)', () => {
     assert.equal(L.puedeVer({}, 'tct', false), true);
     assert.equal(L.puedeVer({}, 'tctCargar', false), false);
     assert.equal(L.puedeVer({}, 'flujo', false), false);
+    assert.equal(L.puedeVer({}, 'ubicacion', false), false);
+    assert.equal(L.puedeVer({}, 'clima', false), false);
+    const H = 3600000, t0 = 100 * H, con = (n24, fallas24, ms = t0 - H) => ({ ms, script: { tareas: [{ funcion: 'f', n24, fallas24 }] } });
+    const sal = (c, e = null) => L.saludScript('f', 48, c, e, t0).nivel;
+    assert.equal(sal(con(48, 0)), 'ok');
+    assert.equal(sal(con(48, 1)), 'ok');       // puede ser la corrida en marcha
+    assert.equal(sal(con(48, 3)), 'aviso');
+    assert.equal(sal(con(288, 2)), 'ok');      // menos del 5 %
+    assert.equal(sal(con(10, 0)), 'aviso');    // atrasado
+    assert.equal(sal(con(48, 30)), 'falla');
+    assert.equal(sal(con(0, 0)), 'falla');
+    assert.equal(sal(con(48, 0, t0 - 5 * H)), 'sin');
+    assert.equal(sal(null), 'sin');
+    assert.equal(sal(con(48, 0), { ms: t0 - H, disparadores: ['otra'] }), 'falla');
+    assert.equal(sal(con(48, 0), { ms: t0 - H, disparadores: ['f'] }), 'ok');
+    const tr = Date.parse('2026-12-22T09:30:00-03:00');
+    const rec = (f, r) => L.saludReclamos({ ms: tr - H, hojas: [{ nombre: 'OT Cuadrillas (reclamos)', filas: [{ c: 'Última sincronización', v: f }, { c: 'Resultado de la sincronización', v: r }] }] }, tr);
+    assert.equal(rec('22/12/2026 8:50', 'OK 22/12 08:51').nivel, 'ok');
+    assert.equal(rec('22/12/2026 8:50', 'ERROR: sin permiso').nivel, 'falla');
+    assert.equal(rec('22/12/2026 3:10', 'OK').nivel, 'aviso');
+    assert.equal(rec('19/11/2026 11:38', 'OK').corto, 'Parado hace 32 d');
+    assert.equal(L.saludReclamos(null, tr).nivel, 'sin');
+    assert.equal(L.saludReclamos({ ms: tr, hojas: [] }, tr).nivel, 'sin');
     assert.equal(L.estadoFlujo(1000, 2000), 'activo');
     assert.equal(L.estadoFlujo(0, 2000), 'quieto');
     assert.equal(L.estadoFlujo(1000, 1000 + 25 * 3600000), 'quieto');
     assert.equal(L.puedeVer({ permisos: { habilitados: ['tctCargar'], ocultos: ['tct'] } }, 'tct', false), true);
   });
+});
+
+test('en qué línea está hoy cada cuadrilla', () => {
+  const l = (num, c, rec, recH, can = '', sus = '') => ({ num, c, rec, recH, can, canH: can && '12:00', sus });
+  const r = L.cuadrillasHoy({ hoy: '2026-12-22', lic: [
+    l('1', 'B', '2026-12-22', '08:00'), l('2', 'B', '2026-12-21', '09:00', '2026-12-21'), l('3', 'A', '2026-12-22', '08:00', '2026-12-22'),
+    l('4', 'C', '2026-12-18', '08:00'), l('5', 'A / Z', '2026-12-22', '10:00', '2026-12-22'), l('6', '', '2026-12-22', '08:00')] });
+  assert.deepEqual(r.map(c => [c.n, c.abierta, c.lic.map(x => x.num).join()]), [['B', true, '1'], ['A', false, '5,3'], ['Z', false, '5']]);
 });

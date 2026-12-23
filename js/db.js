@@ -10,7 +10,7 @@ import {
   doc, getDoc, getDocs, setDoc, updateDoc, onSnapshot as onSnapshotFb, collection, query, where,
   writeBatch, serverTimestamp, deleteField, deleteDoc, addDoc, orderBy, limit
 } from 'firebase/firestore';
-import { firebaseConfig, CORREO_ADMIN, DOMINIO_USUARIOS, URL_ADMIN_USUARIOS, ES_PRUEBA, NOMBRE_DUENO, CLAVE_APP_CHECK, URL_FRANCOS_SCRIPT } from './config.js';
+import { firebaseConfig, CORREO_ADMIN, DOMINIO_USUARIOS, URL_ADMIN_USUARIOS, ES_PRUEBA, NOMBRE_DUENO, CLAVE_APP_CHECK, URL_FRANCOS_SCRIPT, URL_TABLERO_LICENCIAS } from './config.js';
 
 // Escuchas en vivo: si una falla y nadie la atiende (o falla por algo que no sea un permiso esperado),
 // se avisa al registro de errores (js/errores.js) además de llamar al manejador propio.
@@ -143,6 +143,7 @@ export function escucharConfig(cb) {
       // tachado en las OT de la poda certificada por inspectores (si no está cargado: activo)
       tachadoPodaPrivada: d.tachadoPodaPrivada !== false,
       tachadoPodaPrivadaCambio: d.tachadoPodaPrivadaCambio || null,
+      rayos: d.rayos || null,   // distancia y tiempo del mapa del clima
       // links a planillas que el supervisor guarda en el menú (Planillas)
       planillas: Array.isArray(d.planillas) ? d.planillas.filter(p => p && p.url) : []
     });
@@ -193,6 +194,18 @@ export function guardarTachadoPrivado(activo, perfil) {
   return setDoc(doc(db, 'config', 'general'), {
     tachadoPodaPrivada: !!activo,
     tachadoPodaPrivadaCambio: { fecha: new Date().toISOString(), por: perfil.uid || '', porNombre: perfil.nombre || perfil.usuario || '' }
+  }, { merge: true });
+}
+
+/**
+ * Rayos del mapa del clima: a cuántos km de una línea se cuentan y de cuántos minutos para atrás.
+ * @param {{km: number, min: number}} a
+ * @param {Perfil} perfil
+ */
+export function guardarAjustesRayos(a, perfil) {
+  anotar('Opciones cambiadas', `Rayos del mapa del clima: ${a.km} km, ${a.min} minutos`);
+  return setDoc(doc(db, 'config', 'general'), {
+    rayos: { km: a.km, min: a.min, fecha: hoyISO(), porNombre: (perfil && (perfil.nombre || perfil.usuario)) || 'Administrador' }
   }, { merge: true });
 }
 
@@ -856,6 +869,21 @@ export async function sincronizarFrancos(accion, mes) {
   return { ok: !!r.ok, msg: String(r.msg || ''), ocupado: !!r.ocupado };
 }
 
+/**
+ * Ubicación de cuadrillas: la responde el script del tablero de licencias (Cuadrillas.gs), que revisa el permiso
+ * con la sesión del usuario. 'actualizar' lee antes las Novedades de ayer y de hoy y carga las licencias.
+ * @param {'leer'|'actualizar'} accion
+ */
+export async function pedirUbicacion(accion) {
+  if (!auth.currentUser) throw new Error('Sin sesión.');
+  const token = await auth.currentUser.getIdToken();
+  const resp = await fetch(URL_TABLERO_LICENCIAS, { method: 'POST', body: JSON.stringify({ accion, token }) });
+  if (!resp.ok) throw new Error('el script respondió ' + resp.status + '.');
+  const r = await resp.json();
+  if (!r.ok) throw new Error(r.msg || 'el script no respondió bien.');
+  return r;
+}
+
 // ---------------- Trabajos con tensión (TcT) ----------------
 
 /**
@@ -1097,13 +1125,13 @@ export async function ultimoCambio(fuente) {
  * ruta: 'coleccion' (se escucha solo el documento más nuevo según campo) o 'coleccion/documento'.
  * items: en "remitos", solo cuentan los que tienen renglones de esa clase (hta, panol).
  * @param {{ruta: string, campo: string, items?: string[]}} f
- * @param {(ms: number) => void} cb  milisegundos, o 0 si no se sabe
+ * @param {(ms: number, datos?: any) => void} cb  milisegundos, o 0 si no se sabe; datos: el documento, si es uno fijo
  * @param {(e: any) => void} onError
  */
 export function escucharUltimoCambio(f, cb, onError) {
   const [col, id] = f.ruta.split('/');
   const fecha = d => msDe(f.campo.split('.').reduce((o, k) => o && o[k], d));
-  if (id) return onSnapshot(doc(db, col, id), s => cb(s.exists() ? fecha(s.data()) : 0), onError);
+  if (id) return onSnapshot(doc(db, col, id), s => cb(s.exists() ? fecha(s.data()) : 0, s.exists() ? s.data() : null), onError);
   return onSnapshot(query(collection(db, col), orderBy(f.campo, 'desc'), limit(f.items ? 10 : 1)), s => {
     const docs = s.docs.map(d => d.data()).filter(d => !f.items || (d.items || []).some(it => f.items.includes(it.k)));
     cb(docs.length ? fecha(docs[0]) : 0);
